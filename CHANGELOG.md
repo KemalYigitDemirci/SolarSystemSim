@@ -1,5 +1,25 @@
 # Sürüm Geçmişi
 
+## v6 — Aylar, felaket fiziği ve çakışmasız arayüz (2026-07-09)
+
+- **Arayüz yeniden düzeni:** paneller esnek akış sütunlarına alındı
+  (sol alt: fizik kartı + bilgi; sağ: yardım + göreli zaman) — çakışma
+  yapısal olarak imkânsız hale geldi; uzun içerik panel içinde kayar.
+- **Newton karşılaştırmaları:** ışık raporunda ölçülen · GR · Newton yan
+  yana; Merkür devinimine "Newton: 0°" notu; fizik kartına kenardan ışık
+  sapması satırı (GR = 2 × Newton).
+- **Doğal uydular:** İo, Europa, Ganymede, Callisto (Jüpiter) ve Titan,
+  Enceladus (Satürn) — tek uydu fabrikasından, odaklanabilir, fizik
+  kartlı, meteor çarpışmalı.
+- **Gezegen felaketleri:** "🔥 Güneş'e Düşür" ile gezegen Güneş'e dalar;
+  çarpışma enerjisi (½mv² + GMm/R) raporlanır; patlama zinciri: dev
+  parlama, art arda kütleçekim dalgaları, kütleçekim altında uçan enkaz
+  bulutu, Güneş parlaması, serbest kalan uydular. Ağır meteor küçük
+  gezegenleri parçalayabilir. Dünya (referans çerçevesi) korunur.
+- Test: Jüpiter düşüşü uçtan uca doğrulandı — E ≈ 25.5M birim, 4 Galilei
+  uydusu serbest kalıp kaçış hızıyla sistemden ayrıldı (fiziksel olarak
+  tutarlı). `__sim.tick(dt)` deterministik test kancası eklendi.
+
 ## v5 — Görsel/etkileşim büyük paketi (2026-07-09)
 
 - **Görsel kalite:** sRGB + ACES ton eşleme, iki katmanlı renkli yıldız alanı,
