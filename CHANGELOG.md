@@ -1,5 +1,24 @@
 # Sürüm Geçmişi
 
+## v8 — Büyük ölçek, yer seçimi ve fizik düzenleme (2026-07-10)
+
+- **Ölçek büyütme:** yörüngeler ~1.6× genişledi (Merkür a=14 … Plüton 172,
+  Kuiper 155–190), cisimler ~1.25 kat büyüdü (Güneş R=7, Jüpiter 4.2);
+  ızgara 420 birime, kafes ±190'a, kamera/yıldız alanı/dalga-foton
+  ölçekleri uyumlu şekilde genişletildi. Periyotlar uzadı (Dünya ~10.4 s)
+  — daha ağırbaşlı bir sistem hissi.
+- **Yer seçimi:** "📍 Ekleme yarıçapı" kaydırıcısı (20–190) + yeşil
+  önizleme halkası; "➕ Yörüngeye Ekle" cismi tam seçilen yarıçapa
+  dairesel hızla yerleştirir (doğrulama: r=120 → cisim 120.0'da).
+- **Fizik düzenleme:** fizik kartında ⚙ kütle / hız / boyut kaydırıcıları.
+  Kütle: kuyu derinliği, çekim, saat oranı, çarpışma eşiği canlı değişir
+  (ızgara kuyusu artık her cismin güncel kütlesiyle ölçekleniyor).
+  Hız: yörüngeyi eliptikleştirir/kaçırtır; düzenlenen cisim yörünge
+  bekçisinden kalıcı muaf olur. Boyut: mesh + çarpışma yarıçapı.
+  Güneş sistem çapası olduğundan düzenlenemez.
+- Doğrulama: yeni ölçekte 18 sim-saniye taban koşusu — 9 gezegen nominal;
+  Mars kütlesi 300→5000 ve hızı 12'ye çekildi → elips dalışı (52→42).
+
 ## v7 — N-cisim fiziği ve cisim editörü (2026-07-10)
 
 - **Fizik kartı** ekranın orta-altına taşındı (iki sütunlu ızgara);

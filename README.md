@@ -52,8 +52,13 @@ python -m http.server 8123
 - **Meteor gönderme (M):** "Meteor hedefi" menüsünden seçilen cisme (ya da
   rastgele) öngörülü atış. Çarpma, yakalanma, sapan etkisi (Jüpiter idealdir);
   ağır meteorlar Dünya uydularının yörüngesini fiilen saptırır.
+- **Cisim editörü:** seçilen yarıçapa (önizleme halkasıyla) yeni gezegen /
+  uydu / yıldız / kara delik / meteor ekleme; odaktaki gezegeni türle
+  değiştirme (aylar aktarılır); fare ile nişan alıp fırlatma.
+- **Fizik düzenleme:** odaklanılan her cismin kütlesi, yörünge hızı ve
+  boyutu fizik kartındaki ⚙ kaydırıcılarla canlı değiştirilebilir.
 - Kaydırıcılar: zaman hızı (8×'e kadar), bükülme şiddeti, kütle abartması,
-  meteor hızı/kütlesi.
+  meteor hızı/kütlesi, ekleme yarıçapı.
 - Kısayollar: **Boşluk** duraklat · **M** meteor · **L** ışık · **R** kamera ·
   **Esc** odağı bırak.
 - Uyduları görmek için Dünya'ya odaklanıp yakınlaşın.

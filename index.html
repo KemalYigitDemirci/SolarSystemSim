@@ -104,6 +104,9 @@
   #focusCard b { color: #8fc4ff; font-size: 14px; }
   .fcGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; margin-top: 6px; }
   .fcGrid em { color: #8fc4ff; font-style: normal; }
+  #fcEdit { margin-top: 6px; border-top: 1px solid rgba(90,140,220,0.25); padding-top: 4px; }
+  #fcEdit .row { margin: 3px 0; }
+  #fcEdit .val { width: 52px; }
   button.danger { background: #6e1a1a; border-color: #c24444; margin-top: 8px; width: 100%; }
   button.danger:hover { background: #8f2424; }
   #info b { color: #8fc4ff; }
@@ -160,6 +163,7 @@
       <option value="karadelik">⚫ Kara delik</option>
     </select>
   </div>
+  <div class="row"><label>📍 Ekleme yarıçapı</label><input type="range" id="addRadius" min="20" max="190" step="1" value="60"><span class="val" id="addRadiusV">60</span></div>
   <div class="row"><label>🖱 Fare ile fırlat</label>
     <div class="seg">
       <button id="aimNone" class="active">Kapalı</button>
@@ -195,6 +199,11 @@
     <span>Saat: <em id="fcClock"></em></span>
     <span style="grid-column: 1 / -1">Işık sapması (kenardan): <em id="fcDefl"></em></span>
   </div>
+  <div id="fcEdit">
+    <div class="row"><label>⚙ Kütle</label><input type="range" id="fcMassEdit" min="10" max="30000" step="10"><span class="val" id="fcMassEditV"></span></div>
+    <div class="row" id="fcSpeedRow"><label>⚙ Hız</label><input type="range" id="fcSpeedEdit" min="0" max="120" step="0.5"><span class="val" id="fcSpeedEditV"></span></div>
+    <div class="row"><label>⚙ Boyut</label><input type="range" id="fcSizeEdit" min="0.1" max="8" step="0.05"><span class="val" id="fcSizeEditV"></span></div>
+  </div>
   <button id="fcDrop" class="danger">🔥 Güneş'e Düşür</button>
 </div>
 
@@ -225,7 +234,8 @@
     <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
     <p><em>N-cisim fiziği:</em> Gezegenler hazır yörüngelerde dönmez — hepsi sayısal entegre edilir (simetrik hız-Verlet). Olaya karışan her cisim <em>tam kuvvetle</em> etkileşir: düşürülen gezegen yol boyunca diğerlerini sürükler, eklenen yıldız/kara delik bütün sistemi sarsar, %35'ten fazla sarsılan gezegen yörüngesinden "kopar" ve kalıcı olarak serbestleşir; gezegenler birbiriyle çarpışıp parçalanabilir. (Sakin durumdaki yerli gezegenler birbirini çekmez: abartılı kütleli sıkışık sistem aksi halde dakikalar içinde kendini dağıtıyor — denedik!) Soluk çemberler başlangıç yörüngeleridir; kaos hâkim olursa "🔄 Sıfırla".</p>
     <p><em>Fare ile fırlatma:</em> "🧪 Cisim türü" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), "🎯 Nişan"ı açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
-    <p><em>Yörüngeye ekleme ve değiştirme:</em> "➕ Yörüngeye Ekle" seçili türü rastgele bir dairesel güneş yörüngesine yerleştirir (tür "uydu" ise ve bir gezegene odaklıysanız, uydu o gezegenin çevresine eklenir). "🔁 Odakla Değiştir" odaklandığınız gezegeni seçili türle değiştirir — konumu, hızı ve ayları yeni cisme aktarılır: Satürn'ü kara delikle değiştirip Titan'ın olay ufku çevresinde dönüşünü izleyin!</p>
+    <p><em>Yörüngeye ekleme ve değiştirme:</em> "📍 Ekleme yarıçapı" kaydırıcısıyla yeni cismin yörünge uzaklığını seçin — yeşil önizleme halkası tam yerini gösterir; "➕ Yörüngeye Ekle" seçili türü oraya dairesel hızla yerleştirir (tür "uydu" ise ve bir gezegene odaklıysanız, uydu o gezegenin çevresine eklenir). "🔁 Odakla Değiştir" odaklandığınız gezegeni seçili türle değiştirir — konumu, hızı ve ayları yeni cisme aktarılır: Satürn'ü kara delikle değiştirip Titan'ın olay ufku çevresinde dönüşünü izleyin!</p>
+    <p><em>Fizik parametrelerini düzenleme:</em> Bir cisme odaklanınca fizik kartında ⚙ kaydırıcıları belirir: <em>kütle</em> (kuyu derinliği, çekim, saat oranı ve çarpışma eşiği canlı değişir — Plüton'u Jüpiter'den ağır yapabilirsiniz), <em>hız</em> (yörünge hızını değiştirmek yörüngeyi eliptikleştirir ya da kaçırtır; bu cisim artık bekçi korumasız serbest dinamiktedir) ve <em>boyut</em>. Güneş, sistemin çapası olduğu için düzenlenemez.</p>
     <p><em>Kara delik:</em> Yarıçapı gerçek olay ufkudur (r = 2Gm/c²). Yaklaşan meteor, gezegen ve ışık yutulur; her yutuşta kütlesi ve uzay-zaman kuyusu büyür. Dünya, referans çerçevesi olduğu için yutulamaz.</p>
     <p><em>Schwarzschild yarıçapı:</em> Fizik kartındaki bu değer, cismin tüm kütlesi o yarıçapa sıkıştırılsaydı kara delik olacağı sınırdır (r<sub>s</sub> = 2Gm/c²). Simülasyon birimlerinde Dünya için ~0.05 birim — gerçekte 9 mm!</p>
     <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegen yörüngeleri Kepler hareketiyle, Merkür/uydular/meteorlar hız-Verlet entegrasyonuyla hesaplanır. Sim sabitleri: G=1, M<sub>☉</sub>=20000, c=200 (devinim için c=380).</p>
@@ -245,6 +255,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=21"></script>
+<script src="js/main.js?v=22"></script>
 </body>
 </html>
