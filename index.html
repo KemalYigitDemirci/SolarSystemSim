@@ -31,7 +31,22 @@
   }
   #iEvent { border-radius: 4px; padding: 0 3px; }
   #iEvent.flash { animation: evFlash .8s ease; }
-  #ui { top: 14px; left: 14px; width: 265px; }
+  /* Yerleşim: sol üst sabit panel; sol alt ve sağ kenar akış sütunları —
+     paneller aynı sütunda alt alta dizildiği için çakışamazlar. */
+  #ui { top: 14px; left: 14px; width: 265px; max-height: calc(100vh - 28px); overflow-y: auto; }
+
+  #leftBottom {
+    position: absolute; left: 14px; bottom: 14px; width: 265px;
+    display: flex; flex-direction: column; gap: 10px;
+    max-height: calc(100vh - 28px); pointer-events: none;
+  }
+  #leftBottom .panel { position: static; pointer-events: auto; }
+
+  #rightCol {
+    position: absolute; top: 14px; right: 14px; bottom: 14px; width: 300px;
+    display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+  }
+  #rightCol .panel { position: static; pointer-events: auto; }
   #ui h1 { font-size: 15px; margin-bottom: 2px; color: #8fc4ff; }
   #ui .sub { font-size: 11px; color: #7f96b8; margin-bottom: 10px; }
   .row { display: flex; align-items: center; justify-content: space-between; margin: 7px 0; gap: 8px; }
@@ -72,19 +87,28 @@
 
   .hint { margin-top: 9px; font-size: 10.5px; color: #7f96b8; }
 
-  #info { bottom: 14px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 230px; }
+  #info { font-size: 12px; line-height: 1.7; }
 
   #focusCard {
-    bottom: 200px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 210px;
+    font-size: 12px; line-height: 1.7;
     animation: none;
-    opacity: 0; transform: translateY(10px) scale(.97); pointer-events: none;
-    transition: opacity .3s ease, transform .3s cubic-bezier(.2,.8,.3,1);
+    max-height: 0; opacity: 0; transform: translateY(10px) scale(.97);
+    padding-top: 0; padding-bottom: 0; margin: 0; overflow: hidden;
+    pointer-events: none !important;
+    transition: max-height .35s ease, opacity .3s ease, padding .3s ease,
+                transform .3s cubic-bezier(.2,.8,.3,1);
   }
-  #focusCard.show { opacity: 1; transform: none; pointer-events: auto; }
+  #focusCard.show {
+    max-height: 420px; opacity: 1; transform: none;
+    padding: 12px 14px; pointer-events: auto !important;
+  }
   #focusCard b { color: #8fc4ff; font-size: 13px; }
+  button.danger { background: #6e1a1a; border-color: #c24444; margin-top: 6px; width: 100%; }
+  button.danger:hover { background: #8f2424; }
   #info b { color: #8fc4ff; }
 
-  #help { top: 14px; right: 14px; width: 300px; max-height: 80vh; overflow-y: auto; }
+  #help { flex: 0 1 auto; min-height: 44px; overflow-y: auto; }
+  #dilation { margin-top: auto; flex-shrink: 0; max-height: 52vh; overflow-y: auto; }
   #help h2, #dilation h2 { font-size: 14px; color: #8fc4ff; cursor: pointer; }
   #help h2::before, #dilation h2::before { content: "▸ "; }
   #help.open h2::before, #dilation.open h2::before { content: "▾ "; }
@@ -98,7 +122,6 @@
   #help .body p { margin-bottom: 8px; }
   #help .body em { color: #ffd9a8; font-style: normal; }
 
-  #dilation { bottom: 14px; right: 14px; width: 275px; }
   #dilation table { width: 100%; border-collapse: collapse; margin-top: 2px; }
   #dilation td, #dilation th { padding: 2px 4px; text-align: left; font-size: 12px; border-bottom: 1px solid rgba(90,140,220,0.2); }
   #dilation th { color: #8fc4ff; font-weight: 600; }
@@ -144,6 +167,7 @@
   <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın — kamera onu izler.</div>
 </div>
 
+<div id="leftBottom">
 <div id="focusCard" class="panel">
   <b id="fcName"></b><br>
   Yörünge: <span id="fcOrbit"></span><br>
@@ -153,7 +177,9 @@
   Yüzey çekimi: <span id="fcGrav"></span><br>
   Kaçış hızı: <span id="fcEsc"></span><br>
   Schwarzschild yarıçapı: <span id="fcRs"></span><br>
+  Işık sapması (kenardan): <span id="fcDefl"></span><br>
   Saat (Dünya'ya göre): <span id="fcClock"></span>
+  <button id="fcDrop" class="danger">🔥 Güneş'e Düşür</button>
 </div>
 
 <div id="info" class="panel">
@@ -163,7 +189,9 @@
   <b>Merkür devinimi:</b> <span id="iPrec">ölçülüyor…</span><br>
   <b>Olay:</b> <span id="iEvent">bekleniyor…</span>
 </div>
+</div>
 
+<div id="rightCol">
 <div id="help" class="panel">
   <h2>Bu simülasyon ne gösteriyor?</h2>
   <div class="body">
@@ -174,6 +202,8 @@
     <p><em>Işık bükülmesi:</em> "Işık Demeti", Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
     <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda ızgarada yayılan halkalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
     <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
+    <p><em>Doğal uydular:</em> Dünya'nın Ay'ının yanında Jüpiter'in dört Galilei uydusu (İo, Europa, Ganymede, Callisto) ve Satürn'ün Titan ile Enceladus'u kendi Kepler yörüngelerinde dolanır. Görmek için gezegene odaklanıp yakınlaşın — her uydu odak menüsünden de seçilebilir ve fizik kartında ebeveynine göre yörüngesi gösterilir.</p>
+    <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin ~1.2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Dünya, referans çerçevesi olduğu için korunur.</p>
     <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
     <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
     <p><em>Fare ile fırlatma:</em> "🖱 Fare ile fırlat" seçiminden ☄ ya da 💡 modunu açın; imleç artıya döner ve <em>tıkladığınız yöne</em> kameradan meteor ya da paralel ışık demeti fırlatılır. Işık demetinin geçişi bittiğinde ölçülen sapma, GR öngörüsü α = 4GM/c²b ile birlikte raporlanır. Esc modu kapatır.</p>
@@ -191,9 +221,10 @@
     <p class="note">Yüksekteki saat kütleçekim kuyusundan uzaklaştığı için <b>hızlı</b>, hızlı hareket eden saat ise <b>yavaş</b> işler. Gerçek GPS uyduları bu iki etkinin toplamı yüzünden günde ~38 µs ileri gider ve sürekli düzeltilir. Buradaki değerler, küçük seçilmiş c nedeniyle abartılıdır.</p>
   </div>
 </div>
+</div>
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=12"></script>
+<script src="js/main.js?v=14"></script>
 </body>
 </html>
