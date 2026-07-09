@@ -14,7 +14,23 @@
     border: 1px solid rgba(90, 140, 220, 0.35); border-radius: 10px;
     padding: 12px 14px; backdrop-filter: blur(6px); font-size: 13px;
     user-select: none;
+    animation: panelIn .55s cubic-bezier(.2,.8,.3,1) both;
   }
+  @keyframes panelIn {
+    from { opacity: 0; transform: translateY(14px) scale(.98); }
+    to   { opacity: 1; transform: none; }
+  }
+  #ui { animation-delay: .05s; }
+  #info { animation-delay: .2s; }
+  #help { animation-delay: .3s; }
+  #dilation { animation-delay: .4s; }
+
+  @keyframes evFlash {
+    0% { background: rgba(255, 200, 80, 0.4); }
+    100% { background: transparent; }
+  }
+  #iEvent { border-radius: 4px; padding: 0 3px; }
+  #iEvent.flash { animation: evFlash .8s ease; }
   #ui { top: 14px; left: 14px; width: 265px; }
   #ui h1 { font-size: 15px; margin-bottom: 2px; color: #8fc4ff; }
   #ui .sub { font-size: 11px; color: #7f96b8; margin-bottom: 10px; }
@@ -33,9 +49,22 @@
   button {
     background: #17335e; color: #dbeaff; border: 1px solid #3a6db5;
     border-radius: 7px; padding: 7px 12px; cursor: pointer; font-size: 13px;
-    transition: background .15s;
+    transition: background .15s, transform .12s, box-shadow .18s;
   }
-  button:hover { background: #1f4680; }
+  button:hover {
+    background: #1f4680; transform: translateY(-1.5px);
+    box-shadow: 0 4px 14px rgba(77, 163, 255, 0.28);
+  }
+  button:active { transform: translateY(0) scale(.96); box-shadow: none; }
+  input[type=range] { transition: filter .15s; }
+  input[type=range]:hover { filter: brightness(1.25); }
+
+  .seg { display: flex; flex: 1.4; gap: 4px; }
+  .seg button { flex: 1; padding: 4px 6px; font-size: 12px; opacity: .6; }
+  .seg button.active {
+    opacity: 1; border-color: #e07a3f; background: #4a2f16;
+    box-shadow: 0 0 8px rgba(224, 122, 63, 0.4);
+  }
   button.primary { background: #b0491f; border-color: #e07a3f; font-weight: 600; }
   button.primary:hover { background: #d15a26; }
   button.light { background: #6b5c14; border-color: #c2a728; }
@@ -45,7 +74,13 @@
 
   #info { bottom: 14px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 230px; }
 
-  #focusCard { bottom: 200px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 200px; }
+  #focusCard {
+    bottom: 200px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 210px;
+    animation: none;
+    opacity: 0; transform: translateY(10px) scale(.97); pointer-events: none;
+    transition: opacity .3s ease, transform .3s cubic-bezier(.2,.8,.3,1);
+  }
+  #focusCard.show { opacity: 1; transform: none; pointer-events: auto; }
   #focusCard b { color: #8fc4ff; font-size: 13px; }
   #info b { color: #8fc4ff; }
 
@@ -53,8 +88,13 @@
   #help h2, #dilation h2 { font-size: 14px; color: #8fc4ff; cursor: pointer; }
   #help h2::before, #dilation h2::before { content: "▸ "; }
   #help.open h2::before, #dilation.open h2::before { content: "▾ "; }
-  #help .body, #dilation .body { display: none; margin-top: 8px; font-size: 12px; line-height: 1.6; color: #a9c0e0; }
-  #help.open .body, #dilation.open .body { display: block; }
+  #help .body, #dilation .body {
+    display: block; overflow: hidden; max-height: 0; opacity: 0; margin-top: 0;
+    font-size: 12px; line-height: 1.6; color: #a9c0e0;
+    transition: max-height .4s ease, opacity .3s ease, margin-top .3s ease;
+  }
+  #help.open .body { max-height: 62vh; opacity: 1; margin-top: 8px; }
+  #dilation.open .body { max-height: 56vh; opacity: 1; margin-top: 8px; }
   #help .body p { margin-bottom: 8px; }
   #help .body em { color: #ffd9a8; font-style: normal; }
 
@@ -86,6 +126,13 @@
 
   <div class="row"><label>🎥 Odak</label><select id="focusSel"></select></div>
   <div class="row"><label>🎯 Meteor hedefi</label><select id="targetSel"></select></div>
+  <div class="row"><label>🖱 Fare ile fırlat</label>
+    <div class="seg">
+      <button id="aimNone" class="active">Kapalı</button>
+      <button id="aimMeteor">☄</button>
+      <button id="aimLight">💡</button>
+    </div>
+  </div>
 
   <div class="btns">
     <button id="spawnMeteor" class="primary">☄ Meteor Gönder</button>
@@ -97,11 +144,15 @@
   <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın — kamera onu izler.</div>
 </div>
 
-<div id="focusCard" class="panel" style="display:none">
+<div id="focusCard" class="panel">
   <b id="fcName"></b><br>
   Yörünge: <span id="fcOrbit"></span><br>
+  Periyot: <span id="fcPeriod"></span><br>
   Hız: <span id="fcSpeed"></span><br>
   Kütle (sim): <span id="fcMass"></span><br>
+  Yüzey çekimi: <span id="fcGrav"></span><br>
+  Kaçış hızı: <span id="fcEsc"></span><br>
+  Schwarzschild yarıçapı: <span id="fcRs"></span><br>
   Saat (Dünya'ya göre): <span id="fcClock"></span>
 </div>
 
@@ -124,8 +175,10 @@
     <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda ızgarada yayılan halkalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
     <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
     <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
-    <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta hız/yörünge/saat bilgisi gösteren kart açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
-    <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegen yörüngeleri Kepler hareketiyle, Merkür/uydular/meteorlar hız-Verlet entegrasyonuyla hesaplanır.</p>
+    <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
+    <p><em>Fare ile fırlatma:</em> "🖱 Fare ile fırlat" seçiminden ☄ ya da 💡 modunu açın; imleç artıya döner ve <em>tıkladığınız yöne</em> kameradan meteor ya da paralel ışık demeti fırlatılır. Işık demetinin geçişi bittiğinde ölçülen sapma, GR öngörüsü α = 4GM/c²b ile birlikte raporlanır. Esc modu kapatır.</p>
+    <p><em>Schwarzschild yarıçapı:</em> Fizik kartındaki bu değer, cismin tüm kütlesi o yarıçapa sıkıştırılsaydı kara delik olacağı sınırdır (r<sub>s</sub> = 2Gm/c²). Simülasyon birimlerinde Dünya için ~0.05 birim — gerçekte 9 mm!</p>
+    <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegen yörüngeleri Kepler hareketiyle, Merkür/uydular/meteorlar hız-Verlet entegrasyonuyla hesaplanır. Sim sabitleri: G=1, M<sub>☉</sub>=20000, c=200 (devinim için c=380).</p>
     <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır. Dünya'daki uyduları görmek için Dünya'ya yakınlaşın.</p>
   </div>
 </div>
@@ -141,6 +194,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=11"></script>
+<script src="js/main.js?v=12"></script>
 </body>
 </html>

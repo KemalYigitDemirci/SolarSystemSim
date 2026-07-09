@@ -44,7 +44,18 @@
   var renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(viewW(), viewH());
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // sinemasal renk: sRGB çıkış + ACES ton eşleme
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
   document.body.appendChild(renderer.domElement);
+
+  // tuval dokuları için sRGB kodlamalı yardımcı
+  function ctex(c) {
+    var t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
 
   var controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -56,21 +67,36 @@
   var sunLight = new THREE.PointLight(0xfff2d0, 1.5, 0, 2);
   scene.add(sunLight); // orijinde: Güneş
 
-  // ---------- Yıldız arka planı ----------
+  // ---------- Yıldız arka planı (iki katman: renkli + soluk) ----------
   (function makeStars() {
-    var n = 3000, pos = new Float32Array(n * 3);
-    for (var i = 0; i < n; i++) {
-      var u = Math.random() * 2 - 1;
-      var phi = Math.random() * Math.PI * 2;
-      var s = Math.sqrt(1 - u * u);
-      var r = 1200 + Math.random() * 800;
-      pos[i * 3] = s * Math.cos(phi) * r;
-      pos[i * 3 + 1] = u * r;
-      pos[i * 3 + 2] = s * Math.sin(phi) * r;
+    function layer(n, size, opacity) {
+      var pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+      var tint = new THREE.Color();
+      for (var i = 0; i < n; i++) {
+        var u = Math.random() * 2 - 1;
+        var phi = Math.random() * Math.PI * 2;
+        var s = Math.sqrt(1 - u * u);
+        var r = 1200 + Math.random() * 800;
+        pos[i * 3] = s * Math.cos(phi) * r;
+        pos[i * 3 + 1] = u * r;
+        pos[i * 3 + 2] = s * Math.sin(phi) * r;
+        // yıldız sıcaklığı: mavi-beyaz-sarı-turuncu karışımı
+        var t = Math.random();
+        if (t < 0.55) tint.setHSL(0.6, 0.35, 0.75 + Math.random() * 0.25);
+        else if (t < 0.85) tint.setHSL(0.12, 0.25, 0.8 + Math.random() * 0.2);
+        else tint.setHSL(0.05, 0.6, 0.7);
+        col[i * 3] = tint.r; col[i * 3 + 1] = tint.g; col[i * 3 + 2] = tint.b;
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      scene.add(new THREE.Points(g, new THREE.PointsMaterial({
+        vertexColors: true, size: size, sizeAttenuation: false,
+        transparent: true, opacity: opacity, depthWrite: false
+      })));
     }
-    var g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbfd4ff, size: 1.1, sizeAttenuation: false })));
+    layer(2200, 1.6, 0.95); // parlak yakın yıldızlar
+    layer(3500, 0.9, 0.5);  // soluk derin alan
   })();
 
   // ---------- Prosedürel dokular ----------
@@ -88,7 +114,7 @@
       x.fill();
     }
     x.globalAlpha = 1;
-    return new THREE.CanvasTexture(c);
+    return ctex(c);
   }
 
   function makeBandedTexture(colors) {
@@ -108,7 +134,7 @@
       x.fill();
     }
     x.globalAlpha = 1;
-    return new THREE.CanvasTexture(c);
+    return ctex(c);
   }
 
   function makeEarthTexture() {
@@ -131,7 +157,7 @@
       x.ellipse(Math.random() * 512, Math.random() * 256, 10 + Math.random() * 30, 3 + Math.random() * 6, 0, 0, Math.PI * 2);
       x.fill();
     }
-    return new THREE.CanvasTexture(c);
+    return ctex(c);
   }
 
   function makeSunTexture() {
@@ -146,7 +172,7 @@
       x.fill();
     }
     x.globalAlpha = 1;
-    return new THREE.CanvasTexture(c);
+    return ctex(c);
   }
 
   function makeTextSprite(text, color, w, h) {
@@ -157,7 +183,7 @@
     x.shadowColor = "rgba(0,0,0,0.9)"; x.shadowBlur = 8;
     x.fillStyle = color || "#cfe3ff";
     x.fillText(text, 128, 32);
-    var m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
+    var m = new THREE.SpriteMaterial({ map: ctex(c), transparent: true, depthWrite: false });
     var s = new THREE.Sprite(m);
     s.scale.set(w || 8, h || 2, 1);
     return s;
@@ -170,9 +196,20 @@
     this.positions = new Float32Array(maxPoints * 3);
     this.geo = new THREE.BufferGeometry();
     this.geo.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
+    // sabit parlaklık gradyanı: en eski nokta (0) karanlık, en yeni parlak;
+    // toplamsal karışımda karanlık = saydam → iz kuyruğu doğal söner
+    var cols = new Float32Array(maxPoints * 3);
+    var c = new THREE.Color(color);
+    for (var i = 0; i < maxPoints; i++) {
+      var f = maxPoints > 1 ? (i / (maxPoints - 1)) : 1;
+      f = f * f;
+      cols[i * 3] = c.r * f; cols[i * 3 + 1] = c.g * f; cols[i * 3 + 2] = c.b * f;
+    }
+    this.geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
     this.geo.setDrawRange(0, 0);
     this.line = new THREE.Line(this.geo, new THREE.LineBasicMaterial({
-      color: color, transparent: true, opacity: opacity || 0.55
+      vertexColors: true, transparent: true, opacity: opacity || 0.55,
+      blending: THREE.AdditiveBlending, depthWrite: false
     }));
     this.line.frustumCulled = false;
     scene.add(this.line);
@@ -211,24 +248,33 @@
       new THREE.SphereGeometry(R_SUN, 48, 32),
       new THREE.MeshBasicMaterial({ map: makeSunTexture() })
     ),
-    update: function (t) { this.mesh.rotation.y = t * 0.06; }
+    update: function (t) {
+      this.mesh.rotation.y = t * 0.06;
+      // korona nabzı
+      if (sunGlow) sunGlow.scale.setScalar(26 + Math.sin(t * 1.7) * 1.6);
+      if (sunHalo) sunHalo.scale.setScalar(48 + Math.sin(t * 0.9 + 1) * 3);
+    }
   };
   scene.add(sunBody.mesh);
-  // parıltı
-  (function () {
+  // parıltı: iç korona + geniş soluk hale
+  function makeGlowSprite(inner, mid, outer, scale, opacity) {
     var c = document.createElement("canvas"); c.width = 128; c.height = 128;
     var x = c.getContext("2d");
     var grad = x.createRadialGradient(64, 64, 8, 64, 64, 64);
-    grad.addColorStop(0, "rgba(255,230,150,0.9)");
-    grad.addColorStop(0.4, "rgba(255,170,60,0.35)");
-    grad.addColorStop(1, "rgba(255,120,30,0)");
+    grad.addColorStop(0, inner);
+    grad.addColorStop(0.4, mid);
+    grad.addColorStop(1, outer);
     x.fillStyle = grad; x.fillRect(0, 0, 128, 128);
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+      map: ctex(c), transparent: true, opacity: opacity || 1,
+      blending: THREE.AdditiveBlending, depthWrite: false
     }));
-    sp.scale.setScalar(26);
-    scene.add(sp);
-  })();
+    sp.scale.setScalar(scale);
+    return sp;
+  }
+  var sunGlow = makeGlowSprite("rgba(255,230,150,0.9)", "rgba(255,170,60,0.35)", "rgba(255,120,30,0)", 26);
+  var sunHalo = makeGlowSprite("rgba(255,200,120,0.25)", "rgba(255,150,60,0.08)", "rgba(255,120,30,0)", 48, 0.8);
+  scene.add(sunGlow, sunHalo);
   sunBody.label = makeTextSprite("Güneş", "#ffd980", 14, 3.5);
   scene.add(sunBody.label);
   bodies.push(sunBody);
@@ -271,12 +317,16 @@
       new THREE.MeshPhongMaterial({ map: def.tex(), shininess: 8 })
     );
     if (def.ring) {
-      var ring = new THREE.Mesh(
-        new THREE.RingGeometry(def.R * 1.35, def.R * 2.0, 48),
-        new THREE.MeshBasicMaterial({ color: 0xcbb88a, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
-      );
-      ring.rotation.x = Math.PI / 2 - 0.35;
-      mesh.add(ring);
+      // katmanlı halkalar: parlak iç, Cassini boşluğu, soluk dış
+      [[1.35, 1.62, 0xd8c8a0, 0.6], [1.68, 1.88, 0xcbb88a, 0.45], [1.94, 2.15, 0xa89670, 0.28]]
+        .forEach(function (rr) {
+          var ring = new THREE.Mesh(
+            new THREE.RingGeometry(def.R * rr[0], def.R * rr[1], 64),
+            new THREE.MeshBasicMaterial({ color: rr[2], transparent: true, opacity: rr[3], side: THREE.DoubleSide })
+          );
+          ring.rotation.x = Math.PI / 2 - 0.35;
+          mesh.add(ring);
+        });
     }
     var p = {
       name: def.name, dat: def.dat,
@@ -332,6 +382,15 @@
 
   planetDefs.forEach(makePlanet);
   var mercury = planets[0], earth = planets[2];
+
+  // Dünya atmosferi (mavi parıltı)
+  earth.mesh.add(new THREE.Mesh(
+    new THREE.SphereGeometry(earth.R * 1.12, 32, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x4da3ff, transparent: true, opacity: 0.16,
+      side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
 
   // Merkür: GR enberi devinimini göstermek için eliptik + sayısal.
   // a_GR = -(GM/r²)(1 + 3L²/(c²r²)) r̂  — zayıf alan 1PN düzeltmesi.
@@ -678,25 +737,30 @@
   var photonGeo = new THREE.SphereGeometry(0.35, 8, 6);
   var photonMat = new THREE.MeshBasicMaterial({ color: 0xfff6c0 });
 
+  function makePhoton(start, dirUnit, beam) {
+    var mesh = new THREE.Mesh(photonGeo, photonMat);
+    mesh.position.copy(start);
+    scene.add(mesh);
+    photons.push({
+      pos: start,
+      vel: dirUnit.clone().multiplyScalar(C_LIGHT),
+      v0: dirUnit.clone(),
+      minB: start.length(), // Güneş'e en yakın geçiş (vuruş parametresi ölçümü)
+      traveled: 0,
+      mesh: mesh,
+      trail: new Trail(0xfff2a0, 400, 0.9),
+      beam: beam
+    });
+  }
+
   function spawnLightBeam() {
     var theta = Math.random() * Math.PI * 2;
     var dir = new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta));
     var perp = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
     var impactParams = [7, 9, 12, 16, 21, 27];
-    var beam = { remaining: impactParams.length, maxDef: 0, absorbed: 0 };
+    var beam = { remaining: impactParams.length, maxDef: 0, absorbed: 0, minB: Infinity };
     impactParams.forEach(function (b) {
-      var start = dir.clone().multiplyScalar(-SPAWN_R).addScaledVector(perp, b);
-      var mesh = new THREE.Mesh(photonGeo, photonMat);
-      mesh.position.copy(start);
-      scene.add(mesh);
-      photons.push({
-        pos: start,
-        vel: dir.clone().multiplyScalar(C_LIGHT),
-        v0: dir.clone(),
-        mesh: mesh,
-        trail: new Trail(0xfff2a0, 400, 0.9),
-        beam: beam
-      });
+      makePhoton(dir.clone().multiplyScalar(-SPAWN_R).addScaledVector(perp, b), dir, beam);
     });
     setEvent("💡 Işık demeti Güneş'e doğru gönderildi — bükülmeyi izleyin");
   }
@@ -707,13 +771,20 @@
     fadingTrails.push(ph.trail);
     var beam = ph.beam;
     beam.remaining--;
+    if (ph.minB < beam.minB) beam.minB = ph.minB;
     if (absorbedBy) beam.absorbed++;
     else {
       var def = THREE.MathUtils.radToDeg(ph.v0.angleTo(ph.vel.clone().normalize()));
       if (def > beam.maxDef) beam.maxDef = def;
     }
     if (beam.remaining === 0) {
-      var msg = "💡 Işık demeti geçti — en fazla sapma: " + beam.maxDef.toFixed(1) + "° (Güneş'e en yakın ışın)";
+      var msg = "💡 Işık geçti — ölçülen sapma: " + beam.maxDef.toFixed(1) + "°";
+      // GR öngörüsü α = 4GM/c²b ile karşılaştır (b: ölçülen en yakın geçiş)
+      if (beam.minB < 80 && beam.maxDef > 0.05) {
+        var bEff = Math.max(beam.minB, R_SUN);
+        var theory = THREE.MathUtils.radToDeg(4 * G * M_SUN / (C_LIGHT * C_LIGHT * bEff));
+        msg += " · teori 4GM/c²b ≈ " + theory.toFixed(1) + "° (b=" + bEff.toFixed(1) + ")";
+      }
       if (beam.absorbed > 0) msg += " · " + beam.absorbed + " ışın yutuldu";
       setEvent(msg);
     }
@@ -734,12 +805,16 @@
       }
       ph.mesh.position.copy(ph.pos);
       ph.trail.push(ph.pos);
-      if (ph.pos.length() < R_SUN) { finishPhoton(i, true); continue; }
+      ph.traveled += C_LIGHT * dt;
+      var rNow = ph.pos.length();
+      if (rNow < ph.minB) ph.minB = rNow;
+      if (rNow < R_SUN) { finishPhoton(i, true); continue; }
       for (var pi = 0; pi < planets.length; pi++) {
         if (ph.pos.distanceTo(planets[pi].pos) < planets[pi].R) { dead = true; break; }
       }
       if (dead) { finishPhoton(i, true); continue; }
-      if (ph.pos.length() > SPAWN_R + 30) finishPhoton(i, false);
+      // uzaktan (fare ile) fırlatılan ışınlar için yol sınırı da var
+      if (rNow > 400 || ph.traveled > 900) finishPhoton(i, false);
     }
   }
 
@@ -876,10 +951,17 @@
     aim.addScaledVector(perp, (Math.random() - 0.5) * 5);
 
     var vel = aim.sub(start).normalize().multiplyScalar(speed);
+    launchMeteor(start, vel, " → hedef: " + target.name +
+      " (hız " + speed.toFixed(0) + ", kütle " + settings.meteorMass + ")");
+  }
+
+  function launchMeteor(start, vel, desc) {
     var mat = new THREE.MeshPhongMaterial({ color: 0xb8895a, emissive: 0xff5522, emissiveIntensity: 0.6 });
     var mesh = new THREE.Mesh(meteorGeo, mat);
     mesh.scale.setScalar(0.7 + settings.meteorMass / 80);
     mesh.position.copy(start);
+    // sıcak ışıma
+    mesh.add(makeGlowSprite("rgba(255,180,90,0.8)", "rgba(255,110,40,0.25)", "rgba(255,80,20,0)", 4.5, 0.9));
     scene.add(mesh);
 
     meteors.push({
@@ -888,9 +970,11 @@
       trail: new Trail(0xff9955, 400, 0.7),
       gridSoft: 0.7,
       gridMass: function () { return this.mass; },
+      // fare ile uzaktan fırlatılan meteor sınır dışında doğabilir
+      limit: Math.max(WORLD_LIMIT, start.length() + 30),
       prevNearD: Infinity, prevNearBody: null, wasClosing: false
     });
-    setEvent("☄ Meteor fırlatıldı → hedef: " + target.name + " (hız " + speed.toFixed(0) + ", kütle " + settings.meteorMass + ")");
+    setEvent("☄ Meteor fırlatıldı" + desc);
   }
 
   function removeMeteor(i) {
@@ -985,7 +1069,7 @@
       m.prevNearBody = near.body;
       m.prevNearD = near.d;
 
-      if (rSun > WORLD_LIMIT) {
+      if (rSun > m.limit) {
         setEvent("🌌 Meteor sistemden ayrıldı (hız " + m.vel.length().toFixed(1) + ")");
         removeMeteor(i);
       }
@@ -993,15 +1077,25 @@
   }
 
   // ---------- Izgara ve kafes güncelleme ----------
+  // Görünmez katkıları atlamak için kaynak başına etki yarıçapı:
+  // m/√d² < CUT olan mesafede katkı kırpılır (sınırda süreklilik için
+  // CUT çıkarılır). Küçük kütleler yalnızca yakın köşeleri günceller.
+  var WARP_CUT = 0.02;
+
   function collectWarpSources() {
     var list = [];
     var warp = settings.warp * 0.016;
-    bodies.forEach(function (b) {
-      list.push({ x: b.pos.x, y: b.pos.y, z: b.pos.z, m: warp * b.gridMass(), soft2: b.gridSoft * b.gridSoft });
-    });
-    meteors.forEach(function (m) {
-      list.push({ x: m.pos.x, y: m.pos.y, z: m.pos.z, m: warp * m.mass, soft2: m.gridSoft * m.gridSoft });
-    });
+    function push(x, y, z, m, soft) {
+      if (m <= 0) return;
+      var rInf = m / WARP_CUT;
+      list.push({
+        x: x, y: y, z: z, m: m, soft2: soft * soft,
+        maxR2: rInf * rInf,
+        latR2: 220 * m // kafes için (yerdeğiştirme ~ m/d² eşiği)
+      });
+    }
+    bodies.forEach(function (b) { push(b.pos.x, b.pos.y, b.pos.z, warp * b.gridMass(), b.gridSoft); });
+    meteors.forEach(function (m) { push(m.pos.x, m.pos.y, m.pos.z, warp * m.mass, m.gridSoft); });
     return list;
   }
 
@@ -1015,7 +1109,9 @@
       for (var s = 0; s < sources.length; s++) {
         var src = sources[s];
         var dx = x - src.x, dy = src.y, dz = z - src.z;
-        y -= src.m / Math.sqrt(dx * dx + dy * dy + dz * dz + src.soft2);
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > src.maxR2) continue;
+        y -= src.m / Math.sqrt(d2 + src.soft2) - WARP_CUT;
       }
       var wave = 0;
       for (var r = 0; r < ripples.length; r++) {
@@ -1052,7 +1148,9 @@
       for (var s = 0; s < sources.length; s++) {
         var src = sources[s];
         var dx = src.x - bx, dy = src.y - by, dz = src.z - bz;
-        var d2 = dx * dx + dy * dy + dz * dz + src.soft2 + 1.5;
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > src.latR2) continue;
+        d2 += src.soft2 + 1.5;
         var f = pull * src.m / d2 / Math.sqrt(d2);
         ox += dx * f; oy += dy * f; oz += dz * f;
       }
@@ -1087,9 +1185,10 @@
           .add(new THREE.Vector3(0.7, 0.45, 0.7).normalize().multiplyScalar(dist));
       }
       controls.target.copy(b.pos);
-      $("focusCard").style.display = "block";
+      $("focusCard").classList.add("show");
+      updateFocusCard();
     } else {
-      $("focusCard").style.display = "none";
+      $("focusCard").classList.remove("show");
     }
     var idx = "-1";
     for (var i = 0; i < focusList.length; i++) {
@@ -1119,6 +1218,47 @@
     $("fcClock").textContent = b === earth
       ? "referans"
       : (d > 0 ? "+" : "") + d.toFixed(2) + "% " + (d > 0 ? "ileri" : "geri");
+
+    // ek fizik: periyot, kaçış hızı, yüzey çekimi, Schwarzschild yarıçapı
+    var T = null;
+    if (b.isMoon) T = 2 * Math.PI * Math.sqrt(Math.pow(MOON_ORBIT_R, 3) / (G * EARTH_MASS));
+    else if (b !== sunBody) T = 2 * Math.PI * Math.sqrt(Math.pow(b.orbitR, 3) / (G * M_SUN));
+    $("fcPeriod").textContent = T ? T.toFixed(1) + " s" : "—";
+    $("fcEsc").textContent = Math.sqrt(2 * G * b.m / b.R).toFixed(1) + " birim/s";
+    $("fcGrav").textContent = (G * b.m / (b.R * b.R)).toFixed(1) + " birim/s²";
+    $("fcRs").textContent = (2 * G * b.m / (C_LIGHT * C_LIGHT)).toFixed(3) + " birim";
+  }
+
+  // ---------- Fare ile nişan modu ----------
+  // Etkinken tıklanan yöne kameradan meteor/ışık fırlatılır.
+  var aimMode = "none";
+  function setAimMode(m) {
+    aimMode = m;
+    ["aimNone", "aimMeteor", "aimLight"].forEach(function (id) {
+      $(id).classList.remove("active");
+    });
+    $(m === "meteor" ? "aimMeteor" : m === "light" ? "aimLight" : "aimNone").classList.add("active");
+    renderer.domElement.style.cursor = m === "none" ? "" : "crosshair";
+    if (m === "meteor") setEvent("🖱 Nişan modu: tıkladığınız yöne meteor fırlatılır");
+    else if (m === "light") setEvent("🖱 Nişan modu: tıkladığınız yöne ışık demeti gönderilir");
+  }
+
+  function launchFromMouse(ndcX, ndcY) {
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+    var dir = raycaster.ray.direction.clone().normalize();
+    var origin = camera.position.clone().addScaledVector(dir, 4);
+    if (aimMode === "meteor") {
+      launchMeteor(origin, dir.clone().multiplyScalar(settings.meteorSpeed),
+        " (fare nişanı, hız " + settings.meteorSpeed.toFixed(0) + ", kütle " + settings.meteorMass + ")");
+    } else {
+      var beam = { remaining: 5, maxDef: 0, absorbed: 0, minB: Infinity };
+      var perp = new THREE.Vector3().crossVectors(dir, camera.up).normalize();
+      if (perp.lengthSq() < 0.5) perp.set(1, 0, 0);
+      for (var k = -2; k <= 2; k++) {
+        makePhoton(origin.clone().addScaledVector(perp, k * 0.8), dir, beam);
+      }
+      setEvent("💡 Işık demeti gönderildi (fare nişanı) — bükülmeyi izleyin");
+    }
   }
 
   // Tıklayarak seçim (sürüklemeyle karışmasın diye küçük hareket eşiği)
@@ -1132,10 +1272,10 @@
     var dx = e.clientX - downXY[0], dy = e.clientY - downXY[1];
     downXY = null;
     if (dx * dx + dy * dy > 36) return;
-    raycaster.setFromCamera(new THREE.Vector2(
-      (e.clientX / viewW()) * 2 - 1,
-      -(e.clientY / viewH()) * 2 + 1
-    ), camera);
+    var ndcX = (e.clientX / viewW()) * 2 - 1;
+    var ndcY = -(e.clientY / viewH()) * 2 + 1;
+    if (aimMode !== "none") { launchFromMouse(ndcX, ndcY); return; }
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
     var meshes = focusList.map(function (f) { return f.body.mesh; });
     var hits = raycaster.intersectObjects(meshes, true);
     if (!hits.length) return;
@@ -1220,6 +1360,9 @@
 
   $("spawnMeteor").addEventListener("click", spawnMeteor);
   $("spawnLight").addEventListener("click", spawnLightBeam);
+  $("aimNone").addEventListener("click", function () { setAimMode("none"); });
+  $("aimMeteor").addEventListener("click", function () { setAimMode("meteor"); });
+  $("aimLight").addEventListener("click", function () { setAimMode("light"); });
   $("pauseBtn").addEventListener("click", function () {
     settings.paused = !settings.paused;
     this.textContent = settings.paused ? "▶ Devam" : "⏸ Duraklat";
@@ -1242,7 +1385,14 @@
     $("dilation").classList.toggle("open");
   });
 
-  function setEvent(msg) { $("iEvent").textContent = msg; }
+  function setEvent(msg) {
+    var el = $("iEvent");
+    el.textContent = msg;
+    // vurgu animasyonunu yeniden başlat
+    el.classList.remove("flash");
+    void el.offsetWidth;
+    el.classList.add("flash");
+  }
 
   var infoTimer = 0, fpsFrames = 0, fpsTimer = 0;
   function updateInfo(dt) {
@@ -1263,7 +1413,7 @@
   window.addEventListener("keydown", function (e) {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
     if (e.code === "Space") { e.preventDefault(); $("pauseBtn").click(); }
-    else if (e.key === "Escape") setFocus(null);
+    else if (e.key === "Escape") { setFocus(null); setAimMode("none"); }
     else if (e.key === "m" || e.key === "M") spawnMeteor();
     else if (e.key === "l" || e.key === "L") spawnLightBeam();
     else if (e.key === "r" || e.key === "R") $("resetCam").click();
@@ -1278,6 +1428,7 @@
   // ---------- Ana döngü ----------
   var simTime = 0;
   var lastReal = performance.now();
+  var dtEma = 0.016, frameNo = 0; // uyarlanabilir kalite için kare süresi ortalaması
 
   function tick() {
     var now = performance.now();
@@ -1317,7 +1468,12 @@
     updateFlashes();
     updateFadingTrails();
 
-    if (!settings.paused || staticDirty) {
+    // uyarlanabilir kalite: kare süresi uzarsa ızgara/kafes her iki
+    // karede bir güncellenir (fizik tam hızda kalır)
+    dtEma = dtEma * 0.95 + rawDt * 0.05;
+    frameNo++;
+    var skipHeavy = dtEma > 0.024 && (frameNo % 2 === 1) && !staticDirty;
+    if ((!settings.paused || staticDirty) && !skipHeavy) {
       var sources = collectWarpSources();
       if (settings.showGrid) updateGrid(sources);
       if (settings.showLattice) updateLattice(sources);
