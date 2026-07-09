@@ -22,6 +22,10 @@
   .row label { flex: 1; }
   .row input[type=range] { flex: 1.2; accent-color: #4da3ff; }
   .row .val { width: 38px; text-align: right; color: #8fc4ff; font-variant-numeric: tabular-nums; }
+  .row select {
+    flex: 1.4; background: #101c33; color: #cfe3ff; border: 1px solid #3a6db5;
+    border-radius: 6px; padding: 3px 4px; font-size: 12px;
+  }
   .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 10px 0; }
   .checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
   .checks input { accent-color: #4da3ff; }
@@ -40,6 +44,9 @@
   .hint { margin-top: 9px; font-size: 10.5px; color: #7f96b8; }
 
   #info { bottom: 14px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 230px; }
+
+  #focusCard { bottom: 200px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 200px; }
+  #focusCard b { color: #8fc4ff; font-size: 13px; }
   #info b { color: #8fc4ff; }
 
   #help { top: 14px; right: 14px; width: 300px; max-height: 80vh; overflow-y: auto; }
@@ -64,7 +71,7 @@
   <h1>Güneş Sistemi Uzay-Zaman Simülasyonu</h1>
   <div class="sub">Genel Görelilik — Güneş'ten Kuiper Kuşağı'na</div>
 
-  <div class="row"><label>Zaman hızı</label><input type="range" id="timeScale" min="0" max="4" step="0.1" value="1"><span class="val" id="timeScaleV">1.0</span></div>
+  <div class="row"><label>Zaman hızı</label><input type="range" id="timeScale" min="0" max="8" step="0.1" value="1"><span class="val" id="timeScaleV">1.0</span></div>
   <div class="row"><label>Bükülme şiddeti</label><input type="range" id="warp" min="0" max="3" step="0.05" value="1"><span class="val" id="warpV">1.0</span></div>
   <div class="row"><label>Kütle abartması<br><small style="color:#7f96b8">(Ay / uydular)</small></label><input type="range" id="massEx" min="0" max="8" step="0.1" value="3"><span class="val" id="massExV">3.0</span></div>
   <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="15" max="70" step="1" value="40"><span class="val" id="meteorSpeedV">40</span></div>
@@ -77,6 +84,9 @@
     <label><input type="checkbox" id="showLabels" checked> Etiketler</label>
   </div>
 
+  <div class="row"><label>🎥 Odak</label><select id="focusSel"></select></div>
+  <div class="row"><label>🎯 Meteor hedefi</label><select id="targetSel"></select></div>
+
   <div class="btns">
     <button id="spawnMeteor" class="primary">☄ Meteor Gönder</button>
     <button id="spawnLight" class="light">💡 Işık Demeti</button>
@@ -84,7 +94,15 @@
     <button id="resetCam">🎥 Kamera</button>
     <button id="resetSats">🛰 Uyduları Sıfırla</button>
   </div>
-  <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera</div>
+  <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın — kamera onu izler.</div>
+</div>
+
+<div id="focusCard" class="panel" style="display:none">
+  <b id="fcName"></b><br>
+  Yörünge: <span id="fcOrbit"></span><br>
+  Hız: <span id="fcSpeed"></span><br>
+  Kütle (sim): <span id="fcMass"></span><br>
+  Saat (Dünya'ya göre): <span id="fcClock"></span>
 </div>
 
 <div id="info" class="panel">
@@ -105,7 +123,8 @@
     <p><em>Işık bükülmesi:</em> "Işık Demeti", Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
     <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda ızgarada yayılan halkalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
     <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
-    <p><em>Kuşaklar:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> (Plüton'un evi) binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner.</p>
+    <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
+    <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta hız/yörünge/saat bilgisi gösteren kart açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
     <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegen yörüngeleri Kepler hareketiyle, Merkür/uydular/meteorlar hız-Verlet entegrasyonuyla hesaplanır.</p>
     <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır. Dünya'daki uyduları görmek için Dünya'ya yakınlaşın.</p>
   </div>
@@ -122,6 +141,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=7"></script>
+<script src="js/main.js?v=11"></script>
 </body>
 </html>

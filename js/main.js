@@ -33,12 +33,16 @@
   };
 
   // ---------- Sahne / kamera / render ----------
+  // Pencere henüz yerleşmemişse (0×0) NaN'lı projeksiyon matrisini önle
+  function viewW() { return window.innerWidth || 1280; }
+  function viewH() { return window.innerHeight || 720; }
+
   var scene = new THREE.Scene();
-  var camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 4000);
+  var camera = new THREE.PerspectiveCamera(55, viewW() / viewH(), 0.1, 4000);
   camera.position.set(120, 70, 120);
 
   var renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(viewW(), viewH());
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   document.body.appendChild(renderer.domElement);
 
@@ -248,13 +252,20 @@
     { name: "Uranüs", dat: "Uranüs'e", r: 78, R: 1.9, m: 1200, gm: 420, gs: 2.2, phase: 3.0,
       tex: function () { return makeRockyTexture("#9fd4e0", "#8ac4d4", 25); } },
     { name: "Neptün", dat: "Neptün'e", r: 88, R: 1.8, m: 1300, gm: 450, gs: 2.1, phase: 5.8,
-      tex: function () { return makeRockyTexture("#3f6fe0", "#2f54b0", 40); } }
+      tex: function () { return makeRockyTexture("#3f6fe0", "#2f54b0", 40); } },
+    // Kuiper Kuşağı'nın en ünlü sakini: 17° eğik yörüngeli cüce gezegen
+    { name: "Plüton", dat: "Plüton'a", r: 107, R: 0.35, m: 30, gm: 40, gs: 0.5, phase: 1.0, inc: 17,
+      tex: function () { return makeRockyTexture("#b8a890", "#8a7a68", 60); } }
   ];
 
   var planets = [];
 
+  var orbitGuides = [];
+
   function makePlanet(def) {
     var omega = Math.sqrt(G * M_SUN / Math.pow(def.r, 3));
+    var inc = THREE.MathUtils.degToRad(def.inc || 0);
+    var sinI = Math.sin(inc), cosI = Math.cos(inc);
     var mesh = new THREE.Mesh(
       new THREE.SphereGeometry(def.R, 32, 24),
       new THREE.MeshPhongMaterial({ map: def.tex(), shininess: 8 })
@@ -277,12 +288,20 @@
       spin: def.spin || 0.25,
       posAt: function (t) {
         var a = omega * t + def.phase;
-        return new THREE.Vector3(Math.cos(a) * def.r, 0, Math.sin(a) * def.r);
+        return new THREE.Vector3(
+          Math.cos(a) * def.r,
+          Math.sin(a) * def.r * sinI,
+          Math.sin(a) * def.r * cosI
+        );
       },
       update: function (t) {
         var a = omega * t + def.phase;
-        this.pos.set(Math.cos(a) * def.r, 0, Math.sin(a) * def.r);
-        this.vel.set(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(omega * def.r);
+        this.pos.set(
+          Math.cos(a) * def.r,
+          Math.sin(a) * def.r * sinI,
+          Math.sin(a) * def.r * cosI
+        );
+        this.vel.set(-Math.sin(a), Math.cos(a) * sinI, Math.cos(a) * cosI).multiplyScalar(omega * def.r);
         this.mesh.position.copy(this.pos);
         this.mesh.rotation.y = t * this.spin;
       }
@@ -291,6 +310,23 @@
     scene.add(p.mesh, p.label);
     bodies.push(p);
     planets.push(p);
+
+    // yörünge kılavuz çemberi (eğik düzlemde)
+    var pts = [];
+    for (var i = 0; i <= 96; i++) {
+      var a = (i / 96) * Math.PI * 2;
+      pts.push(new THREE.Vector3(
+        Math.cos(a) * def.r,
+        Math.sin(a) * def.r * sinI,
+        Math.sin(a) * def.r * cosI
+      ));
+    }
+    var guideGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    var guide = new THREE.Line(guideGeo, new THREE.LineBasicMaterial({
+      color: 0x4a6a9a, transparent: true, opacity: def.numeric ? 0.08 : 0.18
+    }));
+    scene.add(guide);
+    orbitGuides.push(guide);
     return p;
   }
 
@@ -355,22 +391,6 @@
     return _mAcc.copy(p).multiplyScalar(-G * M_SUN * grFactor / (r2 * r));
   }
 
-  // Yörünge kılavuz çemberleri
-  var orbitGuides = [];
-  planets.forEach(function (p) {
-    var pts = [];
-    for (var i = 0; i <= 96; i++) {
-      var a = (i / 96) * Math.PI * 2;
-      pts.push(new THREE.Vector3(Math.cos(a) * p.orbitR, 0, Math.sin(a) * p.orbitR));
-    }
-    var geo = new THREE.BufferGeometry().setFromPoints(pts);
-    var line = new THREE.Line(geo, new THREE.LineBasicMaterial({
-      color: 0x4a6a9a, transparent: true, opacity: p === mercury ? 0.08 : 0.18
-    }));
-    scene.add(line);
-    orbitGuides.push(line);
-  });
-
   // ---------- Ay ----------
   var MOON_ORBIT_R = 3.4, MOON_RADIUS = 0.35, MOON_MASS = 40;
   var moonOmega = Math.sqrt(G * EARTH_MASS / Math.pow(MOON_ORBIT_R, 3));
@@ -379,6 +399,7 @@
     name: "Ay",
     m: MOON_MASS, R: MOON_RADIUS,
     pos: new THREE.Vector3(),
+    vel: new THREE.Vector3(),
     gridSoft: 0.5,
     gridMass: function () { return 12 * settings.massEx; },
     mesh: new THREE.Mesh(
@@ -394,6 +415,11 @@
         Math.sin(a) * MOON_ORBIT_R * Math.sin(moonInc),
         Math.sin(a) * MOON_ORBIT_R * Math.cos(moonInc)
       ).add(earth.pos);
+      this.vel.set(
+        -Math.sin(a),
+        Math.cos(a) * Math.sin(moonInc),
+        Math.cos(a) * Math.cos(moonInc)
+      ).multiplyScalar(moonOmega * MOON_ORBIT_R).add(earth.vel);
       this.mesh.position.copy(this.pos);
       this.mesh.rotation.y = -a;
     }
@@ -818,10 +844,15 @@
   var meteorGeo = new THREE.SphereGeometry(0.4, 16, 12);
 
   function spawnMeteor() {
-    // hedef seç: %25 Güneş, kalanı rastgele bir gezegen
-    var target = Math.random() < 0.25
-      ? sunBody
-      : planets[Math.floor(Math.random() * planets.length)];
+    // hedef: menüden seçili; "Rastgele" ise %25 Güneş, kalanı bir gezegen
+    var sel = $("targetSel").value;
+    var target;
+    if (sel === "sun") target = sunBody;
+    else if (sel === "auto") {
+      target = Math.random() < 0.25
+        ? sunBody
+        : planets[Math.floor(Math.random() * planets.length)];
+    } else target = planets[parseInt(sel, 10)];
 
     var theta = Math.random() * Math.PI * 2;
     var start = new THREE.Vector3(
@@ -1035,6 +1066,92 @@
     lattice.geo.attributes.position.needsUpdate = true;
   }
 
+  // ---------- Odak / takip sistemi ----------
+  // Kamera seçilen cismi izler: hedef her karede cismin konumuna,
+  // kamera da cismin yer değiştirmesi kadar kaydırılır — böylece
+  // fareyle döndürme/yakınlaşma odaktayken de çalışır.
+  var focusBody = null;
+  var prevFocusPos = new THREE.Vector3();
+  var _fDelta = new THREE.Vector3();
+  var focusList = [{ name: "Güneş", body: sunBody }];
+  planets.forEach(function (p) { focusList.push({ name: p.name, body: p }); });
+  focusList.push({ name: "Ay", body: moon });
+
+  function setFocus(b, jump) {
+    focusBody = b;
+    if (b) {
+      prevFocusPos.copy(b.pos);
+      if (jump) {
+        var dist = Math.max((b.R || 1) * 6, 5);
+        camera.position.copy(b.pos)
+          .add(new THREE.Vector3(0.7, 0.45, 0.7).normalize().multiplyScalar(dist));
+      }
+      controls.target.copy(b.pos);
+      $("focusCard").style.display = "block";
+    } else {
+      $("focusCard").style.display = "none";
+    }
+    var idx = "-1";
+    for (var i = 0; i < focusList.length; i++) {
+      if (focusList[i].body === b) { idx = "" + i; break; }
+    }
+    $("focusSel").value = idx;
+  }
+
+  function updateFocusCard() {
+    if (!focusBody) return;
+    var b = focusBody;
+    $("fcName").textContent = b.name;
+    $("fcOrbit").textContent = b === sunBody ? "merkez"
+      : b.isMoon ? "Dünya + " + MOON_ORBIT_R + " birim"
+      : b.orbitR + " birim";
+    var v = b.vel ? b.vel.length() : 0;
+    $("fcSpeed").textContent = v.toFixed(1) + " birim/s";
+    $("fcMass").textContent = b.m;
+    var rate;
+    if (b === sunBody) rate = rateOf(-G * M_SUN / R_SUN, 0);
+    else if (b.isMoon) {
+      rate = rateOf(-G * M_SUN / b.pos.length()
+                    - G * EARTH_MASS / MOON_ORBIT_R
+                    - G * MOON_MASS / MOON_RADIUS, v);
+    } else rate = planetClockRate(b);
+    var d = (rate / earthSurfaceRate() - 1) * 100;
+    $("fcClock").textContent = b === earth
+      ? "referans"
+      : (d > 0 ? "+" : "") + d.toFixed(2) + "% " + (d > 0 ? "ileri" : "geri");
+  }
+
+  // Tıklayarak seçim (sürüklemeyle karışmasın diye küçük hareket eşiği)
+  var raycaster = new THREE.Raycaster();
+  var downXY = null;
+  renderer.domElement.addEventListener("pointerdown", function (e) {
+    downXY = [e.clientX, e.clientY];
+  });
+  renderer.domElement.addEventListener("pointerup", function (e) {
+    if (!downXY) return;
+    var dx = e.clientX - downXY[0], dy = e.clientY - downXY[1];
+    downXY = null;
+    if (dx * dx + dy * dy > 36) return;
+    raycaster.setFromCamera(new THREE.Vector2(
+      (e.clientX / viewW()) * 2 - 1,
+      -(e.clientY / viewH()) * 2 + 1
+    ), camera);
+    var meshes = focusList.map(function (f) { return f.body.mesh; });
+    var hits = raycaster.intersectObjects(meshes, true);
+    if (!hits.length) return;
+    var obj = hits[0].object;
+    while (obj) {
+      for (var i = 0; i < focusList.length; i++) {
+        if (focusList[i].body.mesh === obj) {
+          setFocus(focusList[i].body, false);
+          setEvent("🎥 Kamera " + focusList[i].name + " cismini izliyor (Esc = bırak)");
+          return;
+        }
+      }
+      obj = obj.parent;
+    }
+  });
+
   // ---------- Arayüz ----------
   function $(id) { return document.getElementById(id); }
 
@@ -1072,6 +1189,35 @@
     }
   });
 
+  // Odak ve meteor hedefi menüleri
+  (function initSelects() {
+    var fSel = $("focusSel"), tSel = $("targetSel");
+    var o = document.createElement("option");
+    o.value = "-1"; o.textContent = "Serbest";
+    fSel.appendChild(o);
+    focusList.forEach(function (f, i) {
+      var of = document.createElement("option");
+      of.value = "" + i; of.textContent = f.name;
+      fSel.appendChild(of);
+    });
+    fSel.addEventListener("change", function () {
+      var i = parseInt(fSel.value, 10);
+      setFocus(i >= 0 ? focusList[i].body : null, true);
+    });
+
+    var oa = document.createElement("option");
+    oa.value = "auto"; oa.textContent = "Rastgele";
+    tSel.appendChild(oa);
+    var os = document.createElement("option");
+    os.value = "sun"; os.textContent = "Güneş";
+    tSel.appendChild(os);
+    planets.forEach(function (p, i) {
+      var op = document.createElement("option");
+      op.value = "" + i; op.textContent = p.name;
+      tSel.appendChild(op);
+    });
+  })();
+
   $("spawnMeteor").addEventListener("click", spawnMeteor);
   $("spawnLight").addEventListener("click", spawnLightBeam);
   $("pauseBtn").addEventListener("click", function () {
@@ -1079,6 +1225,7 @@
     this.textContent = settings.paused ? "▶ Devam" : "⏸ Duraklat";
   });
   $("resetCam").addEventListener("click", function () {
+    setFocus(null);
     camera.position.set(120, 70, 120);
     controls.target.set(0, 0, 0);
   });
@@ -1110,28 +1257,29 @@
     infoTimer = 0;
     $("iTime").textContent = simTime.toFixed(1);
     $("iMeteors").textContent = meteors.length;
+    updateFocusCard();
   }
 
   window.addEventListener("keydown", function (e) {
-    if (e.target.tagName === "INPUT") return;
+    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
     if (e.code === "Space") { e.preventDefault(); $("pauseBtn").click(); }
+    else if (e.key === "Escape") setFocus(null);
     else if (e.key === "m" || e.key === "M") spawnMeteor();
     else if (e.key === "l" || e.key === "L") spawnLightBeam();
     else if (e.key === "r" || e.key === "R") $("resetCam").click();
   });
 
   window.addEventListener("resize", function () {
-    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.aspect = viewW() / viewH();
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(viewW(), viewH());
   });
 
   // ---------- Ana döngü ----------
   var simTime = 0;
   var lastReal = performance.now();
 
-  function animate() {
-    requestAnimationFrame(animate);
+  function tick() {
     var now = performance.now();
     var rawDt = Math.min((now - lastReal) / 1000, 0.05);
     lastReal = now;
@@ -1196,12 +1344,39 @@
     kuiperLabel.visible = settings.showLabels;
     meteors.forEach(function (m) { m.trail.line.visible = true; });
 
+    // odak takibi: kamerayı cismin yer değiştirmesiyle birlikte taşı
+    if (focusBody) {
+      _fDelta.copy(focusBody.pos).sub(prevFocusPos);
+      camera.position.add(_fDelta);
+      controls.target.copy(focusBody.pos);
+      prevFocusPos.copy(focusBody.pos);
+    }
+
     updateInfo(rawDt);
     updateDilation(rawDt);
     controls.update();
     renderer.render(scene, camera);
   }
 
+  function animate() {
+    requestAnimationFrame(animate);
+    tick();
+  }
+
+  // Konsoldan test/hata ayıklama kancası
+  window.__sim = {
+    camera: camera,
+    focusList: focusList,
+    setFocus: setFocus,
+    raycaster: raycaster
+  };
+
   setTimeout(spawnMeteor, 1500);
   animate();
+
+  // rAF kısıtlanırsa (arka plan / örtülü pencere) simülasyonu düşük
+  // tempoda canlı tutan yedek zamanlayıcı; rAF çalışırken devreye girmez.
+  setInterval(function () {
+    if (performance.now() - lastReal > 250) tick();
+  }, 250);
 })();
