@@ -234,32 +234,85 @@
     { name: "Jeo-Sabit",  r: 9.0, incDeg: 2,   phase: 5.0, color: 0x66ccff }
   ];
 
-  satDefs.forEach(function (d) {
+  // Uydular test parçacığı olarak sayısal entegre edilir (hız-Verlet):
+  // Dünya + Ay + kütleli meteorların çekimini hissederler. Böylece yakından
+  // geçen ağır bir meteor uydu yörüngesini fiilen saptırabilir.
+  var satellites = [];
+
+  function createSatellite(d) {
     var inc = THREE.MathUtils.degToRad(d.incDeg);
-    var omega = Math.sqrt(G * EARTH_MASS / Math.pow(d.r, 3));
+    var a0 = d.phase;
+    var v0 = Math.sqrt(G * EARTH_MASS / d.r); // dairesel yörünge hızı
     var sat = {
       name: d.name,
-      pos: new THREE.Vector3(),
+      r0: d.r,
+      deviated: false,
+      pos: new THREE.Vector3(
+        Math.cos(a0) * d.r,
+        Math.sin(a0) * d.r * Math.sin(inc),
+        Math.sin(a0) * d.r * Math.cos(inc)
+      ),
+      vel: new THREE.Vector3(
+        -Math.sin(a0),
+        Math.cos(a0) * Math.sin(inc),
+        Math.cos(a0) * Math.cos(inc)
+      ).multiplyScalar(v0),
       gridSoft: 0.5,
       gridMass: function () { return 5 * settings.massEx; },
       mesh: makeSatelliteMesh(d.color),
       trail: new Trail(d.color, 160, 0.45),
-      update: function (t) {
-        var a = omega * t + d.phase;
-        this.pos.set(
-          Math.cos(a) * d.r,
-          Math.sin(a) * d.r * Math.sin(inc),
-          Math.sin(a) * d.r * Math.cos(inc)
-        );
-        this.mesh.position.copy(this.pos);
-        this.mesh.lookAt(0, 0, 0);
-      }
+      update: function (t, dt) { return integrateSatellite(this, dt); }
     };
     sat.label = makeTextSprite(d.name, "#ffd9a8");
     sat.label.scale.set(4.5, 1.12, 1);
     scene.add(sat.mesh, sat.label);
     bodies.push(sat);
-  });
+    satellites.push(sat);
+  }
+
+  function integrateSatellite(sat, dt) {
+    if (dt > 0) {
+      var n = Math.min(60, Math.max(1, Math.ceil(dt / 0.006)));
+      var h = dt / n;
+      for (var s = 0; s < n; s++) {
+        var a1 = accelParticle(sat.pos).clone();
+        sat.pos.addScaledVector(sat.vel, h).addScaledVector(a1, 0.5 * h * h);
+        var a2 = accelParticle(sat.pos);
+        sat.vel.addScaledVector(a1.add(a2), 0.5 * h);
+      }
+    }
+    sat.mesh.position.copy(sat.pos);
+    sat.mesh.lookAt(earth.pos);
+
+    var r = sat.pos.length();
+    if (!sat.deviated && Math.abs(r - sat.r0) / sat.r0 > 0.25) {
+      sat.deviated = true;
+      setEvent("🛰 " + sat.name + " uydusunun yörüngesi saptı!");
+    }
+    if (r < EARTH_RADIUS + 0.12) {
+      addFlash(sat.pos, 3);
+      addRipple(sat.pos.x, sat.pos.z, 0.5);
+      setEvent("💥 " + sat.name + " uydusu atmosfere girip düştü!");
+      return false;
+    }
+    if (r > WORLD_LIMIT) {
+      setEvent("🌌 " + sat.name + " uydusu sistemden fırlatıldı!");
+      return false;
+    }
+    return true;
+  }
+
+  function removeSatellite(sat) {
+    scene.remove(sat.mesh);
+    scene.remove(sat.label);
+    sat.trail.dispose();
+    var i = bodies.indexOf(sat);
+    if (i >= 0) bodies.splice(i, 1);
+    i = satellites.indexOf(sat);
+    if (i >= 0) satellites.splice(i, 1);
+  }
+
+  satDefs.forEach(createSatellite);
 
   // ---------- Uzay-zaman ızgarası (gömme diyagramı) ----------
   var GRID_SIZE = 90, GRID_SEG = 128;
@@ -382,6 +435,18 @@
     return _acc;
   }
 
+  // Uydular için ivme: Dünya + Ay + kütleli meteorların çekimi
+  var _accP = new THREE.Vector3(), _tmpP = new THREE.Vector3();
+  function accelParticle(p) {
+    _accP.copy(accelAt(p));
+    for (var i = 0; i < meteors.length; i++) {
+      _tmpP.copy(meteors[i].pos).sub(p);
+      var d2 = Math.max(_tmpP.lengthSq(), 0.15);
+      _accP.add(_tmpP.normalize().multiplyScalar(G * meteors[i].mass / d2));
+    }
+    return _accP;
+  }
+
   // Çarpma parlaması
   var flashes = [];
   function addFlash(p, size) {
@@ -449,6 +514,18 @@
         addFlash(m.pos, 3 + m.mass / 30);
         addRipple(m.pos.x, m.pos.z, 0.7 + m.mass / 80);
         setEvent("💥 Meteor Ay'a çarptı!");
+        removeMeteor(i);
+        continue;
+      }
+      var hitSat = null;
+      for (var si = 0; si < satellites.length; si++) {
+        if (m.pos.distanceTo(satellites[si].pos) < 0.5) { hitSat = satellites[si]; break; }
+      }
+      if (hitSat) {
+        addFlash(m.pos, 2.5);
+        addRipple(m.pos.x, m.pos.z, 0.5);
+        setEvent("💥 Meteor " + hitSat.name + " uydusunu vurdu!");
+        removeSatellite(hitSat);
         removeMeteor(i);
         continue;
       }
@@ -607,6 +684,12 @@
     camera.position.set(38, 24, 38);
     controls.target.set(0, 0, 0);
   });
+  $("resetSats").addEventListener("click", function () {
+    satellites.slice().forEach(removeSatellite);
+    satDefs.forEach(createSatellite);
+    setEvent("🛰 Uydular başlangıç yörüngelerine döndü");
+    staticDirty = true;
+  });
   $("help").querySelector("h2").addEventListener("click", function () {
     $("help").classList.toggle("open");
   });
@@ -656,7 +739,9 @@
       var dt = rawDt * settings.timeScale;
       simTime += dt;
 
-      bodies.forEach(function (b) { b.update(simTime); });
+      for (var bi = bodies.length - 1; bi >= 0; bi--) {
+        if (bodies[bi].update(simTime, dt) === false) removeSatellite(bodies[bi]);
+      }
       updateMeteors(dt);
       pruneRipples();
 
