@@ -1,5 +1,21 @@
 # Sürüm Geçmişi
 
+## v5 — Görsel/etkileşim büyük paketi (2026-07-09)
+
+- **Görsel kalite:** sRGB + ACES ton eşleme, iki katmanlı renkli yıldız alanı,
+  nabızlı Güneş koronası + dış hale, Dünya atmosferi, Cassini boşluklu Satürn
+  halkaları, meteor ışıması, toplamsal gradyanlı izler (kuyruk doğal söner).
+- **Animasyonlu arayüz:** kademeli panel girişleri, düğme kalkma/basma
+  geçişleri, olay vurgusu, yumuşak fizik kartı, akordeon paneller.
+- **Optimizasyon:** kaynak başına etki yarıçapı kırpması (küçük kütleler
+  yalnızca yakın ızgara köşelerini günceller, sınırda süreklilik korunur) ve
+  kare süresi uzayınca ızgara/kafes güncellemesinin seyreltilmesi.
+- **Fare ile fırlatma:** ☄/💡 nişan modu — tıklanan yöne kameradan meteor
+  ya da paralel ışık demeti; Esc kapatır.
+- **Daha fazla fizik:** fizik kartında periyot, kaçış hızı, yüzey çekimi,
+  Schwarzschild yarıçapı; ışık raporunda ölçülen sapma ↔ 4GM/c²b teorisi
+  karşılaştırması; yardımda sim sabitleri.
+
 ## v4 — Etkileşim paketi (2026-07-09)
 
 ### Tarama bulguları ve karşılıkları
