@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Uzay-Zaman Simülasyonu — Genel Görelilik</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #04060d; font-family: "Segoe UI", system-ui, sans-serif; }
+  canvas { display: block; }
+
+  .panel {
+    position: absolute; color: #cfe3ff; background: rgba(8, 14, 28, 0.82);
+    border: 1px solid rgba(90, 140, 220, 0.35); border-radius: 10px;
+    padding: 12px 14px; backdrop-filter: blur(6px); font-size: 13px;
+    user-select: none;
+  }
+  #ui { top: 14px; left: 14px; width: 265px; }
+  #ui h1 { font-size: 15px; margin-bottom: 2px; color: #8fc4ff; }
+  #ui .sub { font-size: 11px; color: #7f96b8; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin: 7px 0; gap: 8px; }
+  .row label { flex: 1; }
+  .row input[type=range] { flex: 1.2; accent-color: #4da3ff; }
+  .row .val { width: 38px; text-align: right; color: #8fc4ff; font-variant-numeric: tabular-nums; }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 10px 0; }
+  .checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .checks input { accent-color: #4da3ff; }
+  .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  button {
+    background: #17335e; color: #dbeaff; border: 1px solid #3a6db5;
+    border-radius: 7px; padding: 7px 12px; cursor: pointer; font-size: 13px;
+    transition: background .15s;
+  }
+  button:hover { background: #1f4680; }
+  button.primary { background: #b0491f; border-color: #e07a3f; font-weight: 600; }
+  button.primary:hover { background: #d15a26; }
+
+  #info { bottom: 14px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 230px; }
+  #info b { color: #8fc4ff; }
+
+  #help { top: 14px; right: 14px; width: 300px; max-height: 80vh; overflow-y: auto; }
+  #help h2 { font-size: 14px; color: #8fc4ff; cursor: pointer; }
+  #help h2::before { content: "▸ "; }
+  #help.open h2::before { content: "▾ "; }
+  #help .body { display: none; margin-top: 8px; font-size: 12px; line-height: 1.6; color: #a9c0e0; }
+  #help.open .body { display: block; }
+  #help .body p { margin-bottom: 8px; }
+  #help .body em { color: #ffd9a8; font-style: normal; }
+</style>
+</head>
+<body>
+
+<div id="ui" class="panel">
+  <h1>Uzay-Zaman Simülasyonu</h1>
+  <div class="sub">Genel Görelilik — Dünya çevresindeki bükülme</div>
+
+  <div class="row"><label>Zaman hızı</label><input type="range" id="timeScale" min="0" max="4" step="0.1" value="1"><span class="val" id="timeScaleV">1.0</span></div>
+  <div class="row"><label>Bükülme şiddeti</label><input type="range" id="warp" min="0" max="3" step="0.05" value="1"><span class="val" id="warpV">1.0</span></div>
+  <div class="row"><label>Kütle abartması<br><small style="color:#7f96b8">(Ay / uydular)</small></label><input type="range" id="massEx" min="0" max="8" step="0.1" value="3"><span class="val" id="massExV">3.0</span></div>
+  <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="8" max="30" step="0.5" value="14"><span class="val" id="meteorSpeedV">14</span></div>
+  <div class="row"><label>Meteor kütlesi</label><input type="range" id="meteorMass" min="5" max="120" step="1" value="40"><span class="val" id="meteorMassV">40</span></div>
+
+  <div class="checks">
+    <label><input type="checkbox" id="showGrid" checked> Izgara (kumaş)</label>
+    <label><input type="checkbox" id="showLattice" checked> 3B kafes</label>
+    <label><input type="checkbox" id="showTrails" checked> Yörünge izleri</label>
+    <label><input type="checkbox" id="showLabels" checked> Etiketler</label>
+  </div>
+
+  <div class="btns">
+    <button id="spawnMeteor" class="primary">☄ Meteor Gönder</button>
+    <button id="pauseBtn">⏸ Duraklat</button>
+    <button id="resetCam">🎥 Kamera</button>
+  </div>
+</div>
+
+<div id="info" class="panel">
+  <b>Sim. zamanı:</b> <span id="iTime">0.0</span> s<br>
+  <b>Meteor sayısı:</b> <span id="iMeteors">0</span><br>
+  <b>Son yakın geçiş:</b> <span id="iPerigee">—</span><br>
+  <b>Olay:</b> <span id="iEvent">bekleniyor…</span>
+</div>
+
+<div id="help" class="panel">
+  <h2>Bu simülasyon ne gösteriyor?</h2>
+  <div class="body">
+    <p><em>Izgara (uzay-zaman kumaşı):</em> Einstein'ın Genel Görelilik kuramına göre kütle, uzay-zamanı büker. Izgaradaki çukurlar her cismin kütleçekim potansiyelini (Φ = −GM/r) temsil eden bir <em>gömme diyagramıdır</em>. Dünya derin bir kuyu, Ay ve uydular daha küçük çukurlar oluşturur.</p>
+    <p><em>3B kafes:</em> Bükülme yalnızca bir düzlemde değildir — uzayın kendisi her yönde kütlelere doğru büzülür. Kafes çizgilerinin cisimlere doğru çekilmesi bunu üç boyutta gösterir.</p>
+    <p><em>Meteor:</em> "Meteor Gönder" düğmesi rastgele bir yönden meteor fırlatır. Meteor düz bir çizgide gitmek "ister"; ama bükülmüş uzay-zamanda düz çizgi (jeodezik) eğridir — yörüngesi Dünya ve Ay'ın çukurları tarafından saptırılır. Yeterince yavaşsa yakalanıp yörüngeye girer ya da çarpar; hızlıysa sapan etkisiyle savrulur.</p>
+    <p><em>Dalgalanmalar:</em> Meteor bir cismin yakınından geçtiğinde (enberi noktası) veya çarptığında ızgarada yayılan halkalar görürsünüz — hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî bir görselidir.</p>
+    <p><em>Not:</em> Görülebilirlik için kütleler, boyutlar ve mesafeler gerçek ölçekte değildir; Ay ve uyduların bükmesi kasıtlı olarak abartılmıştır (gerçekte bir uydunun bükmesi ölçülemeyecek kadar küçüktür). Yörünge dinamiği zayıf alan limitinde Newton yaklaşımıyla hesaplanır.</p>
+    <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır.</p>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="js/main.js?v=2"></script>
+</body>
+</html>
