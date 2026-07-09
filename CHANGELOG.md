@@ -1,5 +1,30 @@
 # Sürüm Geçmişi
 
+## v7 — N-cisim fiziği ve cisim editörü (2026-07-10)
+
+- **Fizik kartı** ekranın orta-altına taşındı (iki sütunlu ızgara);
+  boşluğa tıklamak seçimi bırakır — çakışma ve "kaybolmama" şikâyeti çözüldü.
+- **N-cisim fiziği:** gezegenler simetrik hız-Verlet ile sayısal entegre
+  edilir; Merkür'ün GR terimi merkezi ivme alanında. Olaya karışan her cisim
+  tam kuvvetle etkileşir: düşürülen gezegen diğerlerini sürükler, %35+
+  sarsılan gezegen yörüngesinden kopar, eklenen yıldız/kara delik herkesi
+  çeker; gezegen-gezegen çarpışması ve kara delik yutması var.
+- **Kararlılık deneyleri (belgelenmiş):** abartılı kütleli sıkışık sistemde
+  yerli-yerli kuplaj 0.2 ve 0.05'te bile seküler göçle dağılma; suçlular
+  Jüpiter-Satürn yakınsaması ve meteor tekmeleri (Satürn'e 0.6 birimden
+  geçen meteor Güneş çekiminin 17 katı tekme atıyordu). Çözüm: sakin yerli
+  çiftler arası kuplaj 0 + yörünge bekçisi + meteor→gezegen kuvvetinin
+  fiziksel oranla kısılması. 90 s taban koşusu: 9 gezegen nominal.
+- **Fare ile fırlatma:** cisim türü menüsü (meteor/ışık/gezegen/uydu/
+  yıldız/kara delik) + nişan modu; kara deliğin yarıçapı gerçek olay ufku
+  (2Gm/c²), yuttukça büyür.
+- **Yörünge editörü:** seçili türü dairesel yörüngeye ekleme (odaklı
+  gezegene ay ekleme dahil), odaklanılan gezegeni türle değiştirme
+  (aylar yeni cisme aktarılır — Satürn→Yıldız testinde Titan taşındı),
+  sistemi sıfırlama.
+- Doğrulanan dram zinciri: Jüpiter düşerken Dünya'yı kopardı, Merkür'ü
+  ezdi, Güneş'e çarptı; parkedilen kara delik + yıldız iç sistemi sarstı.
+
 ## v6 — Aylar, felaket fiziği ve çakışmasız arayüz (2026-07-09)
 
 - **Arayüz yeniden düzeni:** paneller esnek akış sütunlarına alındı
