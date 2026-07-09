@@ -43,13 +43,19 @@
   #info b { color: #8fc4ff; }
 
   #help { top: 14px; right: 14px; width: 300px; max-height: 80vh; overflow-y: auto; }
-  #help h2 { font-size: 14px; color: #8fc4ff; cursor: pointer; }
-  #help h2::before { content: "▸ "; }
-  #help.open h2::before { content: "▾ "; }
-  #help .body { display: none; margin-top: 8px; font-size: 12px; line-height: 1.6; color: #a9c0e0; }
-  #help.open .body { display: block; }
+  #help h2, #dilation h2 { font-size: 14px; color: #8fc4ff; cursor: pointer; }
+  #help h2::before, #dilation h2::before { content: "▸ "; }
+  #help.open h2::before, #dilation.open h2::before { content: "▾ "; }
+  #help .body, #dilation .body { display: none; margin-top: 8px; font-size: 12px; line-height: 1.6; color: #a9c0e0; }
+  #help.open .body, #dilation.open .body { display: block; }
   #help .body p { margin-bottom: 8px; }
   #help .body em { color: #ffd9a8; font-style: normal; }
+
+  #dilation { bottom: 14px; right: 14px; width: 275px; }
+  #dilation table { width: 100%; border-collapse: collapse; margin-top: 2px; }
+  #dilation td, #dilation th { padding: 2px 4px; text-align: left; font-size: 12px; border-bottom: 1px solid rgba(90,140,220,0.2); }
+  #dilation th { color: #8fc4ff; font-weight: 600; }
+  #dilation .note { font-size: 11px; color: #7f96b8; margin-top: 6px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -96,13 +102,23 @@
     <p><em>Meteor:</em> "Meteor Gönder" düğmesi rastgele bir yönden meteor fırlatır. Meteor düz bir çizgide gitmek "ister"; ama bükülmüş uzay-zamanda düz çizgi (jeodezik) eğridir — yörüngesi Dünya ve Ay'ın çukurları tarafından saptırılır. Yeterince yavaşsa yakalanıp yörüngeye girer ya da çarpar; hızlıysa sapan etkisiyle savrulur. Meteorun kütlesi yalnızca görsel değildir: ağır bir meteor yakınından geçtiği <em>uyduların yörüngesini fiilen saptırır</em>, hatta uyduyu vurup düşürebilir. Bozulan takımyıldızı "Uyduları Sıfırla" ile geri getirebilirsiniz.</p>
     <p><em>Işık bükülmesi:</em> "Işık Demeti" düğmesi Dünya'nın yanından geçen paralel bir foton demeti gönderir. GR'ye göre ışık, Newton kütleçekiminin öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b) — 1919 Eddington güneş tutulması gözlemiyle doğrulanan öngörü. Dünya'ya yakın ışınlar çok, uzak ışınlar az bükülür; buna <em>kütleçekimsel merceklenme</em> denir. Görülebilirlik için ışık hızı simülasyonda kasıtlı küçük seçilmiştir.</p>
     <p><em>Dalgalanmalar:</em> Meteor bir cismin yakınından geçtiğinde (enberi noktası) veya çarptığında ızgarada yayılan halkalar görürsünüz — hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî bir görselidir.</p>
+    <p><em>Zaman genişlemesi:</em> Sağ alttaki panel, her cismin saatinin yüzeydeki bir saate göre ne kadar hızlı/yavaş işlediğini gösterir (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Kütleçekim kuyusunun dışındaki saatler ileri, hızlı hareket edenler geri kalır — GPS'in her gün düzeltmek zorunda olduğu gerçek etki.</p>
     <p><em>Not:</em> Görülebilirlik için kütleler, boyutlar ve mesafeler gerçek ölçekte değildir; Ay ve uyduların bükmesi kasıtlı olarak abartılmıştır (gerçekte bir uydunun bükmesi ölçülemeyecek kadar küçüktür). Yörünge dinamiği zayıf alan limitinde Newton yaklaşımıyla hesaplanır.</p>
     <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır.</p>
   </div>
 </div>
 
+<div id="dilation" class="panel open">
+  <h2>⏱ Göreli Zaman (zaman genişlemesi)</h2>
+  <div class="body">
+    <table id="dilTable"></table>
+    <p style="margin-top:6px">İYU saatinin yüzeye göre birikmiş farkı: <b id="dilTau">+0.00 s</b></p>
+    <p class="note">Yüksekteki saat kütleçekim kuyusundan uzaklaştığı için <b>hızlı</b>, hızlı hareket eden saat ise <b>yavaş</b> işler. Gerçek GPS uyduları bu iki etkinin toplamı yüzünden günde ~38 µs ileri gider ve sürekli düzeltilir. Buradaki değerler, küçük seçilmiş c nedeniyle abartılıdır.</p>
+  </div>
+</div>
+
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=5"></script>
+<script src="js/main.js?v=6"></script>
 </body>
 </html>

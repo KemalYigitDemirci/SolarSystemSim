@@ -529,6 +529,48 @@
     }
   }
 
+  // ---------- Kütleçekimsel zaman genişlemesi ----------
+  // Zayıf alan yaklaşımı: dτ/dt ≈ 1 + Φ/c² − v²/2c²
+  // (Φ: kütleçekim potansiyeli, v: yörünge hızı). GPS etkisinin kaynağı.
+  var tauDeltaIYU = 0; // İYU saati ile yer saati arasındaki birikmiş fark (s)
+  var _groundPos = new THREE.Vector3(EARTH_RADIUS, 0, 0);
+
+  function clockRate(pos, v, skipMoonPotential) {
+    var c2 = C_LIGHT * C_LIGHT;
+    var phi = -G * EARTH_MASS / Math.max(pos.length(), EARTH_RADIUS);
+    if (!skipMoonPotential) {
+      phi -= G * MOON_MASS_DYN / Math.max(pos.distanceTo(moon.pos), MOON_RADIUS);
+    }
+    return 1 + phi / c2 - (v * v) / (2 * c2);
+  }
+
+  function groundRate() {
+    return clockRate(_groundPos, 0.25 * EARTH_RADIUS, false); // yüzey dönme hızıyla
+  }
+
+  var dilTimer = 0;
+  function dilRow(name, d) {
+    var txt = d === 0
+      ? "referans"
+      : (d > 0 ? "+" : "") + d.toFixed(2) + "% " + (d > 0 ? "ileri" : "geri");
+    return "<tr><td>" + name + "</td><td>" + txt + "</td></tr>";
+  }
+
+  function updateDilation(dt) {
+    dilTimer += dt;
+    if (dilTimer < 0.3) return;
+    dilTimer = 0;
+    var g = groundRate();
+    var html = "<tr><th>Saat</th><th>Yüzeye göre</th></tr>";
+    html += dilRow("Dünya yüzeyi", 0);
+    html += dilRow("Ay", (clockRate(moon.pos, moonOmega * MOON_ORBIT_R, true) / g - 1) * 100);
+    satellites.forEach(function (s) {
+      html += dilRow(s.name, (clockRate(s.pos, s.vel.length(), false) / g - 1) * 100);
+    });
+    $("dilTable").innerHTML = html;
+    $("dilTau").textContent = (tauDeltaIYU >= 0 ? "+" : "") + tauDeltaIYU.toFixed(2) + " s";
+  }
+
   // Çarpma parlaması
   var flashes = [];
   function addFlash(p, size) {
@@ -776,6 +818,9 @@
   $("help").querySelector("h2").addEventListener("click", function () {
     $("help").classList.toggle("open");
   });
+  $("dilation").querySelector("h2").addEventListener("click", function () {
+    $("dilation").classList.toggle("open");
+  });
 
   function setEvent(msg) { $("iEvent").textContent = msg; }
 
@@ -830,6 +875,14 @@
       updatePhotons(dt);
       pruneRipples();
 
+      // İkiz saat deneyi: İYU'nun yer saatine göre birikmiş öz-zaman farkı
+      for (var qi = 0; qi < satellites.length; qi++) {
+        if (satellites[qi].name === "İYU") {
+          tauDeltaIYU += (clockRate(satellites[qi].pos, satellites[qi].vel.length(), false) - groundRate()) * dt;
+          break;
+        }
+      }
+
       // izler
       if (settings.showTrails) {
         if (moon.trail) moon.trail.push(moon.pos);
@@ -861,6 +914,7 @@
     meteors.forEach(function (m) { m.trail.line.visible = true; });
 
     updateInfo(rawDt);
+    updateDilation(rawDt);
     controls.update();
     renderer.render(scene, camera);
   }
