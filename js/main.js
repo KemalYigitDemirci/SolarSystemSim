@@ -146,6 +146,10 @@
     this.geo.setDrawRange(0, this.count);
     this.geo.attributes.position.needsUpdate = true;
   };
+  Trail.prototype.clear = function () {
+    this.count = 0;
+    this.geo.setDrawRange(0, 0);
+  };
   Trail.prototype.dispose = function () {
     scene.remove(this.line);
     this.geo.dispose();
@@ -557,11 +561,16 @@
   // ---------- Arayüz bağlantıları ----------
   function $(id) { return document.getElementById(id); }
 
+  // Duraklatılmışken ızgara/kafesi her karede yeniden hesaplamamak için:
+  // bir ayar değiştiğinde bir kez yeniden çizilir.
+  var staticDirty = true;
+
   function bindSlider(id, key, fmt) {
     var el = $(id), out = $(id + "V");
     el.addEventListener("input", function () {
       settings[key] = parseFloat(el.value);
       out.textContent = fmt ? fmt(settings[key]) : settings[key].toFixed(1);
+      staticDirty = true;
     });
   }
   bindSlider("timeScale", "timeScale");
@@ -571,12 +580,23 @@
   bindSlider("meteorMass", "meteorMass", function (v) { return v.toFixed(0); });
 
   function bindCheck(id, key) {
-    $(id).addEventListener("change", function (e) { settings[key] = e.target.checked; });
+    $(id).addEventListener("change", function (e) {
+      settings[key] = e.target.checked;
+      staticDirty = true;
+    });
   }
   bindCheck("showGrid", "showGrid");
   bindCheck("showLattice", "showLattice");
   bindCheck("showTrails", "showTrails");
   bindCheck("showLabels", "showLabels");
+
+  // İzler kapatılınca temizle; yoksa yeniden açıldığında eski uçtan
+  // yeni konuma "sıçrama çizgisi" oluşuyor.
+  $("showTrails").addEventListener("change", function (e) {
+    if (!e.target.checked) {
+      bodies.forEach(function (b) { if (b.trail) b.trail.clear(); });
+    }
+  });
 
   $("spawnMeteor").addEventListener("click", spawnMeteor);
   $("pauseBtn").addEventListener("click", function () {
@@ -593,14 +613,28 @@
 
   function setEvent(msg) { $("iEvent").textContent = msg; }
 
-  var infoTimer = 0;
+  var infoTimer = 0, fpsFrames = 0, fpsTimer = 0;
   function updateInfo(dt) {
+    fpsFrames++;
+    fpsTimer += dt;
+    if (fpsTimer >= 0.5) {
+      $("iFps").textContent = Math.round(fpsFrames / fpsTimer);
+      fpsFrames = 0; fpsTimer = 0;
+    }
     infoTimer += dt;
     if (infoTimer < 0.2) return;
     infoTimer = 0;
     $("iTime").textContent = simTime.toFixed(1);
     $("iMeteors").textContent = meteors.length;
   }
+
+  // Klavye kısayolları
+  window.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT") return;
+    if (e.code === "Space") { e.preventDefault(); $("pauseBtn").click(); }
+    else if (e.key === "m" || e.key === "M") spawnMeteor();
+    else if (e.key === "r" || e.key === "R") $("resetCam").click();
+  });
 
   window.addEventListener("resize", function () {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -634,9 +668,14 @@
     }
     updateFlashes();
 
-    var sources = collectWarpSources();
-    if (settings.showGrid) updateGrid(sources);
-    if (settings.showLattice) updateLattice(sources);
+    // Duraklatılmışken sahne değişmez; ızgara/kafes yalnızca bir ayar
+    // değiştiyse yeniden hesaplanır (boşta CPU tasarrufu).
+    if (!settings.paused || staticDirty) {
+      var sources = collectWarpSources();
+      if (settings.showGrid) updateGrid(sources);
+      if (settings.showLattice) updateLattice(sources);
+      staticDirty = false;
+    }
 
     gridWire.visible = gridFill.visible = settings.showGrid;
     lattice.lines.visible = settings.showLattice;

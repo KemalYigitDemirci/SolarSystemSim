@@ -35,6 +35,8 @@
   button.primary { background: #b0491f; border-color: #e07a3f; font-weight: 600; }
   button.primary:hover { background: #d15a26; }
 
+  .hint { margin-top: 9px; font-size: 10.5px; color: #7f96b8; }
+
   #info { bottom: 14px; left: 14px; font-size: 12px; line-height: 1.7; min-width: 230px; }
   #info b { color: #8fc4ff; }
 
@@ -72,10 +74,11 @@
     <button id="pauseBtn">⏸ Duraklat</button>
     <button id="resetCam">🎥 Kamera</button>
   </div>
+  <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · R = kamera</div>
 </div>
 
 <div id="info" class="panel">
-  <b>Sim. zamanı:</b> <span id="iTime">0.0</span> s<br>
+  <b>Sim. zamanı:</b> <span id="iTime">0.0</span> s &nbsp;·&nbsp; <b>FPS:</b> <span id="iFps">—</span><br>
   <b>Meteor sayısı:</b> <span id="iMeteors">0</span><br>
   <b>Son yakın geçiş:</b> <span id="iPerigee">—</span><br>
   <b>Olay:</b> <span id="iEvent">bekleniyor…</span>
@@ -95,6 +98,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=2"></script>
+<script src="js/main.js?v=3"></script>
 </body>
 </html>
