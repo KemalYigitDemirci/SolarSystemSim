@@ -1,8 +1,8 @@
-# Uzay-Zaman Simülasyonu — Genel Görelilik
+# Güneş Sistemi Uzay-Zaman Simülasyonu — Genel Görelilik
 
-Dünya çevresindeki uzay-zaman bükülmesini 3 boyutlu gösteren interaktif simülasyon.
-Ay, yapay uydular, meteorlar ve ışık demetlerinin bükülmüş uzay-zamanla nasıl
-etkileştiğini canlı olarak izleyebilirsiniz.
+Güneş'ten Kuiper Kuşağı'na uzanan, uzay-zaman bükülmesini 3 boyutlu gösteren
+interaktif simülasyon. Gezegenler, Ay, yapay uydular, meteorlar ve ışık
+demetlerinin bükülmüş uzay-zamanla nasıl etkileştiğini canlı izleyebilirsiniz.
 
 ## Çalıştırma
 
@@ -18,48 +18,49 @@ python -m http.server 8123
 
 ## Özellikler
 
-### Uzay-zaman görselleştirmesi
-- **Uzay-zaman kumaşı (gömme diyagramı):** Her cismin kütleçekim potansiyeli
-  (Φ = −GM/r) ızgarayı çukurlaştırır; renk derinliğe göre değişir.
-- **3B kafes:** Uzayın hacimsel büzülmesi — kafes çizgileri her yönden
-  kütlelere doğru çekilir.
-- **Kütleçekim dalgaları (temsilî):** Yakın geçiş ve çarpma anlarında ızgarada
-  yayılan halkalar.
+### Güneş sistemi
+- **Güneş + 8 gezegen:** Merkür, Venüs, Dünya, Mars, Jüpiter (bantlı),
+  Satürn (halkalı), Uranüs, Neptün — Kepler yörüngeleri, prosedürel dokular,
+  yörünge kılavuz çemberleri, gezegen etiketleri.
+- **Asteroit kuşağı** (Mars–Jüpiter arası, 1800 parçacık) ve **Kuiper Kuşağı**
+  (Neptün ötesi, 4500 parçacık) Kepler hızlarıyla döner.
+- **Ay** Dünya'yla birlikte taşınır; **yapay uydular** (İYU, Jeo-Sabit)
+  Dünya-merkezli çerçevede sayısal entegre edilir.
 
-### Cisimler ve etkileşim
-- **Ay ve 4 yapay uydu:** İYU (alçak yörünge), kutupsal, navigasyon ve jeo-sabit
-  uydular; her biri kendi küçük çukurunu oluşturur.
-- **Dinamik uydular:** Uydular sayısal entegre edilir (hız-Verlet) ve Dünya +
-  Ay + meteorların çekimini hisseder. Ağır bir meteor uydu yörüngesini fiilen
-  saptırır; sapma %25'i aşarsa olay bildirimi gösterilir.
-- **Meteor gönderme (M):** Rastgele yönden fırlatılan meteorun yörüngesi
-  bükülmüş uzay-zamanda sapar — çarpma (Dünya, Ay veya uydu), yörüngeye
-  yakalanma veya sapan etkisi görülebilir.
-- **Uyduları Sıfırla:** Bozulan takımyıldızı başlangıç yörüngelerine döndürür.
+### Uzay-zaman görselleştirmesi
+- **Uzay-zaman kumaşı (gömme diyagramı):** Güneş dev bir kuyu; gezegenler
+  kendi çukurlarını onun yamacında taşır (Φ = −GM/r; renk derinliğe göre).
+- **3B kafes:** Uzayın hacimsel büzülmesi — çizgiler kütlelere doğru çekilir.
+- **Kütleçekim dalgaları (temsilî):** Yakın geçiş ve çarpmalarda yayılan halkalar.
 
 ### Genel Görelilik gösterileri
-- **Işık bükülmesi (L):** Paralel foton demeti Dünya'nın yanından geçerken
-  Newton öngörüsünün 2 katı sapar (α = 4GM/c²b — Eddington 1919). Çıkışta en
-  büyük sapma açısı raporlanır; Dünya'ya çarpan ışınlar yutulur.
-- **Zaman genişlemesi:** Sağ alttaki panel her cismin saatinin yüzey saatine
-  göre farkını gösterir (dτ/dt ≈ 1 + Φ/c² − v²/2c²) ve İYU için birikmiş
-  ikiz-saat farkını sayar — GPS'in her gün düzelttiği gerçek etki.
+- **Merkür'ün enberi devinimi:** Eliptik yörünge + GR 1PN düzeltmesi
+  (a = −GM/r²·(1 + 3L²/c²r²)); enberi her turda kayar, pembe iz rozet deseni
+  çizer, kayma canlı ölçülür (~+14°/tur, abartılı). Newton'un açıklayamadığı
+  bu kayma (gerçekte 43″/yüzyıl) GR'nin ilk büyük doğrulamasıydı.
+- **Işık bükülmesi (L):** Foton demeti Güneş'in yanından geçer — Eddington
+  1919 deneyi. Sapma Newton'un 2 katıdır (α = 4GM/c²b); simülasyonda ölçülen
+  16.6°, teorik 16.4° ile uyumludur. Yutulan ışınlar sayılır.
+- **Zaman genişlemesi:** Panel her cismin saatini Dünya yüzeyine kıyaslar
+  (dτ/dt ≈ 1 + Φ/c² − v²/2c²): Güneş yüzeyi ~−5% geri, dış gezegenler ileri;
+  İYU için birikmiş ikiz-saat farkı sayılır.
 
-### Kontroller
-- Kaydırıcılar: zaman hızı, bükülme şiddeti, kütle abartması, meteor hızı/kütlesi
-- Anahtarlar: ızgara, 3B kafes, yörünge izleri, etiketler
-- Kısayollar: **Boşluk** = duraklat · **M** = meteor · **L** = ışık · **R** = kamera
-- Fare: sol tuş döndür, tekerlek yakınlaş, sağ tuş kaydır
+### Etkileşim
+- **Meteor gönderme (M):** Güneş'e ya da rastgele bir gezegene öngörülü atış.
+  Çarpma, yakalanma, sapan etkisi (Jüpiter idealdir); ağır meteorlar Dünya
+  uydularının yörüngesini fiilen saptırır, hatta düşürebilir.
+- Kaydırıcılar: zaman hızı, bükülme şiddeti, kütle abartması, meteor hızı/kütlesi.
+- Kısayollar: **Boşluk** duraklat · **M** meteor · **L** ışık · **R** kamera.
+- Uyduları görmek için Dünya'ya yakınlaşın (fare tekerleği).
 
 ## Fizik notları
 
-- Görünürlük için kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir;
-  Ay ve uyduların bükmesi kasıtlı olarak abartılmıştır (gerçekte bir uydunun
-  bükmesi ölçülemez).
-- Yörünge dinamiği zayıf alan limitinde Newton yaklaşımıyla (hız-Verlet
-  entegrasyonu) hesaplanır; ışık için GR'nin 2× sapma faktörü uygulanır.
-- Izgara ve kafes, GR'nin standart gömme diyagramı görselleştirmeleridir;
-  zaman genişlemesi zayıf alan formülüyle hesaplanır.
+- Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik
+  için sıkıştırılmış/abartılmıştır (ör. Merkür devinimi ve uyduların bükmesi).
+- Gezegenler analitik Kepler hareketiyle; Merkür, uydular ve meteorlar
+  hız-Verlet entegrasyonuyla; ışık, null jeodezik yaklaşımıyla (2× Newton
+  sapması) hesaplanır. Uydular Dünya-merkezli çerçevede entegre edilir —
+  sıkıştırılmış ölçeğin yapay gelgit kararsızlıkları bilinçli olarak dışlanır.
 
 ## Dosya yapısı
 

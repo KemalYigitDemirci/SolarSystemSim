@@ -1,5 +1,31 @@
 # Sürüm Geçmişi
 
+## v3 — Güneş sistemi genişletmesi (2026-07-09)
+
+Simülasyon Dünya-merkezliden Güneş-merkezliye dönüştürüldü:
+
+- **Güneş + 8 gezegen** (Merkür→Neptün): Kepler yörüngeleri, prosedürel
+  dokular (bantlı Jüpiter/Satürn, halka), yörünge kılavuzları, etiketler.
+- **Merkür enberi devinimi:** eliptik yörünge + GR 1PN düzeltmesiyle sayısal
+  entegrasyon; kayma canlı ölçülür (~+14°/tur, abartılı), pembe iz rozet çizer.
+- **Asteroit kuşağı + Kuiper Kuşağı:** 6300 parçacık, Kepler hızlarıyla döner.
+- **Işık demeti artık Güneş'i yalar** (Eddington 1919): ölçülen 16.6° sapma,
+  teorik 4GM/c²b = 16.4° ile uyumlu doğrulandı.
+- **Zaman genişlemesi** tüm gezegenler için Dünya yüzeyi referansıyla
+  (Güneş yüzeyi ~−5% geri, dış gezegenler ileri).
+- Meteorlar hedefe **öngörülü atışla** fırlatılır; tüm cisimlerle çarpışma,
+  yakın geçiş dalgası, sapan etkisi; yüksek zaman hızında tünellemeye karşı
+  uyarlanabilir alt-adım.
+- Izgara 270 birime, 3B kafes ±120'ye genişletildi; kamera/yıldız alanı ölçeklendi.
+
+Genişletme sırasında bulunan ve düzeltilen hatalar:
+1. Uydular güneş-merkezli çerçevede entegre edilince Jüpiter/Venüs'ün
+   (abartılı kütleli) çekimi onları Dünya'dan koparıyordu → uydular
+   **Dünya-merkezli çerçeveye** alındı (meteor sapması korunur).
+2. Sıkıştırılmış ölçekte Ay, Jeo-Sabit uyduya periyodik yakın geçişlerle
+   yapay kararsızlık veriyordu (gerçek Ay 60 Dünya yarıçapı uzaklıktadır) →
+   Ay uydu ivmesinden bilinçli olarak çıkarıldı.
+
 ## Tarama bulguları (2026-07-09)
 
 İlk sürüm tarandı; tespit edilen eksikler ve durumları:
