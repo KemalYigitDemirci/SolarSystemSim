@@ -1,5 +1,32 @@
 # Sürüm Geçmişi
 
+## v4 — Etkileşim paketi (2026-07-09)
+
+### Tarama bulguları ve karşılıkları
+
+| # | Eksik | Durum |
+|---|-------|-------|
+| 1 | Kamera hareketli cisimleri takip edemiyordu (Merkür rozetini izlemek imkânsızdı) | ✅ Odak/takip sistemi |
+| 2 | Cisme tıklayarak seçim yoktu | ✅ Raycaster ile tıkla-izle |
+| 3 | Seçili cisim hakkında bilgi gösterilmiyordu | ✅ Canlı bilgi kartı (yörünge, hız, kütle, saat farkı) |
+| 4 | Meteor hedefi seçilemiyordu (hep rastgele) | ✅ Hedef menüsü |
+| 5 | Kuiper Kuşağı'nda hiç cisim yoktu | ✅ Plüton (17° eğik yörünge) |
+| 6 | Gezegen altyapısı eğik yörünge desteklemiyordu | ✅ posAt/kılavuz eğim desteği |
+| 7 | Ay'ın hız vektörü tutulmuyordu (saat oranı hesaplanamıyordu) | ✅ Eklendi |
+| 8 | Zaman hızı 4× ile sınırlıydı (dış sistem yavaş) | ✅ 8×'e çıkarıldı |
+| 9 | rAF kısıtlanınca (arka plan sekmesi) simülasyon tamamen donuyordu | ✅ Yedek zamanlayıcı (250 ms) |
+| 10 | Pencere 0×0 yüklenirse projeksiyon matrisi NaN oluyordu | ✅ Boyut koruması |
+
+### Ayrıntılar
+- **Odak/takip:** Kamera hedefi her karede cismin konumuna, kamera da cismin
+  yer değiştirmesi kadar taşınır — izlerken fareyle döndürme/yakınlaşma çalışır.
+  Esc veya R odağı bırakır; menüden seçim kamerayı cisme ışınlar.
+- **Plüton:** r=107 (Kuiper Kuşağı içinde), 17° eğik yörünge, kendi çukuru,
+  zaman genişlemesi satırı (+4.4% ileri) ve meteor hedefi olarak seçilebilirlik.
+- **Sağlamlık:** `requestAnimationFrame` kısıtlanırsa 250 ms'lik yedek
+  zamanlayıcı simülasyonu düşük tempoda canlı tutar; 0×0 pencere boyutunda
+  1280×720 varsayılanı kullanılır. `window.__sim` konsol test kancası eklendi.
+
 ## v3 — Güneş sistemi genişletmesi (2026-07-09)
 
 Simülasyon Dünya-merkezliden Güneş-merkezliye dönüştürüldü:

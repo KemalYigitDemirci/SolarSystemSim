@@ -19,9 +19,9 @@ python -m http.server 8123
 ## Özellikler
 
 ### Güneş sistemi
-- **Güneş + 8 gezegen:** Merkür, Venüs, Dünya, Mars, Jüpiter (bantlı),
-  Satürn (halkalı), Uranüs, Neptün — Kepler yörüngeleri, prosedürel dokular,
-  yörünge kılavuz çemberleri, gezegen etiketleri.
+- **Güneş + 8 gezegen + Plüton:** Merkür, Venüs, Dünya, Mars, Jüpiter (bantlı),
+  Satürn (halkalı), Uranüs, Neptün ve 17° eğik yörüngeli Plüton — Kepler
+  yörüngeleri, prosedürel dokular, yörünge kılavuz çemberleri, etiketler.
 - **Asteroit kuşağı** (Mars–Jüpiter arası, 1800 parçacık) ve **Kuiper Kuşağı**
   (Neptün ötesi, 4500 parçacık) Kepler hızlarıyla döner.
 - **Ay** Dünya'yla birlikte taşınır; **yapay uydular** (İYU, Jeo-Sabit)
@@ -46,12 +46,17 @@ python -m http.server 8123
   İYU için birikmiş ikiz-saat farkı sayılır.
 
 ### Etkileşim
-- **Meteor gönderme (M):** Güneş'e ya da rastgele bir gezegene öngörülü atış.
-  Çarpma, yakalanma, sapan etkisi (Jüpiter idealdir); ağır meteorlar Dünya
-  uydularının yörüngesini fiilen saptırır, hatta düşürebilir.
-- Kaydırıcılar: zaman hızı, bükülme şiddeti, kütle abartması, meteor hızı/kütlesi.
-- Kısayollar: **Boşluk** duraklat · **M** meteor · **L** ışık · **R** kamera.
-- Uyduları görmek için Dünya'ya yakınlaşın (fare tekerleği).
+- **Odak/takip:** Bir gezegene tıklayın ya da "Odak" menüsünden seçin —
+  kamera cismi izler, bilgi kartı (yörünge, hız, kütle, saat farkı) açılır.
+  İzlerken döndürüp yakınlaşabilirsiniz; **Esc** odağı bırakır.
+- **Meteor gönderme (M):** "Meteor hedefi" menüsünden seçilen cisme (ya da
+  rastgele) öngörülü atış. Çarpma, yakalanma, sapan etkisi (Jüpiter idealdir);
+  ağır meteorlar Dünya uydularının yörüngesini fiilen saptırır.
+- Kaydırıcılar: zaman hızı (8×'e kadar), bükülme şiddeti, kütle abartması,
+  meteor hızı/kütlesi.
+- Kısayollar: **Boşluk** duraklat · **M** meteor · **L** ışık · **R** kamera ·
+  **Esc** odağı bırak.
+- Uyduları görmek için Dünya'ya odaklanıp yakınlaşın.
 
 ## Fizik notları
 
