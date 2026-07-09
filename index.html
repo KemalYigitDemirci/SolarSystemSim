@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Uzay-Zaman Simülasyonu — Genel Görelilik</title>
+<title>Güneş Sistemi Uzay-Zaman Simülasyonu — Genel Görelilik</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #04060d; font-family: "Segoe UI", system-ui, sans-serif; }
@@ -61,13 +61,13 @@
 <body>
 
 <div id="ui" class="panel">
-  <h1>Uzay-Zaman Simülasyonu</h1>
-  <div class="sub">Genel Görelilik — Dünya çevresindeki bükülme</div>
+  <h1>Güneş Sistemi Uzay-Zaman Simülasyonu</h1>
+  <div class="sub">Genel Görelilik — Güneş'ten Kuiper Kuşağı'na</div>
 
   <div class="row"><label>Zaman hızı</label><input type="range" id="timeScale" min="0" max="4" step="0.1" value="1"><span class="val" id="timeScaleV">1.0</span></div>
   <div class="row"><label>Bükülme şiddeti</label><input type="range" id="warp" min="0" max="3" step="0.05" value="1"><span class="val" id="warpV">1.0</span></div>
   <div class="row"><label>Kütle abartması<br><small style="color:#7f96b8">(Ay / uydular)</small></label><input type="range" id="massEx" min="0" max="8" step="0.1" value="3"><span class="val" id="massExV">3.0</span></div>
-  <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="8" max="30" step="0.5" value="14"><span class="val" id="meteorSpeedV">14</span></div>
+  <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="15" max="70" step="1" value="40"><span class="val" id="meteorSpeedV">40</span></div>
   <div class="row"><label>Meteor kütlesi</label><input type="range" id="meteorMass" min="5" max="120" step="1" value="40"><span class="val" id="meteorMassV">40</span></div>
 
   <div class="checks">
@@ -91,20 +91,23 @@
   <b>Sim. zamanı:</b> <span id="iTime">0.0</span> s &nbsp;·&nbsp; <b>FPS:</b> <span id="iFps">—</span><br>
   <b>Meteor sayısı:</b> <span id="iMeteors">0</span><br>
   <b>Son yakın geçiş:</b> <span id="iPerigee">—</span><br>
+  <b>Merkür devinimi:</b> <span id="iPrec">ölçülüyor…</span><br>
   <b>Olay:</b> <span id="iEvent">bekleniyor…</span>
 </div>
 
 <div id="help" class="panel">
   <h2>Bu simülasyon ne gösteriyor?</h2>
   <div class="body">
-    <p><em>Izgara (uzay-zaman kumaşı):</em> Einstein'ın Genel Görelilik kuramına göre kütle, uzay-zamanı büker. Izgaradaki çukurlar her cismin kütleçekim potansiyelini (Φ = −GM/r) temsil eden bir <em>gömme diyagramıdır</em>. Dünya derin bir kuyu, Ay ve uydular daha küçük çukurlar oluşturur.</p>
-    <p><em>3B kafes:</em> Bükülme yalnızca bir düzlemde değildir — uzayın kendisi her yönde kütlelere doğru büzülür. Kafes çizgilerinin cisimlere doğru çekilmesi bunu üç boyutta gösterir.</p>
-    <p><em>Meteor:</em> "Meteor Gönder" düğmesi rastgele bir yönden meteor fırlatır. Meteor düz bir çizgide gitmek "ister"; ama bükülmüş uzay-zamanda düz çizgi (jeodezik) eğridir — yörüngesi Dünya ve Ay'ın çukurları tarafından saptırılır. Yeterince yavaşsa yakalanıp yörüngeye girer ya da çarpar; hızlıysa sapan etkisiyle savrulur. Meteorun kütlesi yalnızca görsel değildir: ağır bir meteor yakınından geçtiği <em>uyduların yörüngesini fiilen saptırır</em>, hatta uyduyu vurup düşürebilir. Bozulan takımyıldızı "Uyduları Sıfırla" ile geri getirebilirsiniz.</p>
-    <p><em>Işık bükülmesi:</em> "Işık Demeti" düğmesi Dünya'nın yanından geçen paralel bir foton demeti gönderir. GR'ye göre ışık, Newton kütleçekiminin öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b) — 1919 Eddington güneş tutulması gözlemiyle doğrulanan öngörü. Dünya'ya yakın ışınlar çok, uzak ışınlar az bükülür; buna <em>kütleçekimsel merceklenme</em> denir. Görülebilirlik için ışık hızı simülasyonda kasıtlı küçük seçilmiştir.</p>
-    <p><em>Dalgalanmalar:</em> Meteor bir cismin yakınından geçtiğinde (enberi noktası) veya çarptığında ızgarada yayılan halkalar görürsünüz — hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî bir görselidir.</p>
-    <p><em>Zaman genişlemesi:</em> Sağ alttaki panel, her cismin saatinin yüzeydeki bir saate göre ne kadar hızlı/yavaş işlediğini gösterir (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Kütleçekim kuyusunun dışındaki saatler ileri, hızlı hareket edenler geri kalır — GPS'in her gün düzeltmek zorunda olduğu gerçek etki.</p>
-    <p><em>Not:</em> Görülebilirlik için kütleler, boyutlar ve mesafeler gerçek ölçekte değildir; Ay ve uyduların bükmesi kasıtlı olarak abartılmıştır (gerçekte bir uydunun bükmesi ölçülemeyecek kadar küçüktür). Yörünge dinamiği zayıf alan limitinde Newton yaklaşımıyla hesaplanır.</p>
-    <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır.</p>
+    <p><em>Izgara (uzay-zaman kumaşı):</em> Genel Görelilik'e göre kütle, uzay-zamanı büker. Izgaradaki çukurlar her cismin kütleçekim potansiyelini (Φ = −GM/r) temsil eden bir <em>gömme diyagramıdır</em>: Güneş dev bir kuyu, gezegenler kendi küçük çukurlarını onun yamacında taşır.</p>
+    <p><em>3B kafes:</em> Bükülme yalnızca bir düzlemde değildir — uzayın kendisi her yönde kütlelere doğru büzülür. Kafes çizgilerinin çekilmesi bunu üç boyutta gösterir.</p>
+    <p><em>Merkür'ün enberi devinimi:</em> Merkür eliptik yörüngede sayısal olarak izlenir ve ivmesine GR'nin 1PN düzeltmesi eklenmiştir: yörüngenin Güneş'e en yakın noktası (enberi) her turda biraz kayar ve pembe iz bir <em>rozet deseni</em> çizer. Newton kuramının açıklayamadığı bu kayma (gerçekte yüzyılda 43 yay-saniyesi) GR'nin ilk büyük zaferiydi. Kayma miktarı sol alttaki panelde ölçülür; görülebilirlik için abartılmıştır.</p>
+    <p><em>Meteor:</em> Rastgele bir hedefe (Güneş ya da bir gezegen) öngörülü atışla meteor fırlatılır. Yörüngesi bükülmüş uzay-zamanda sapar: çarpabilir, yakalanabilir ya da sapan etkisiyle savrulabilir — Jüpiter'in derin kuyusu güçlü savurmalar için idealdir. Ağır meteorlar Dünya çevresindeki <em>uyduların yörüngesini fiilen saptırır</em>; "Uyduları Sıfırla" bozulan takımyıldızı geri getirir.</p>
+    <p><em>Işık bükülmesi:</em> "Işık Demeti", Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
+    <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda ızgarada yayılan halkalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
+    <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
+    <p><em>Kuşaklar:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> (Plüton'un evi) binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner.</p>
+    <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegen yörüngeleri Kepler hareketiyle, Merkür/uydular/meteorlar hız-Verlet entegrasyonuyla hesaplanır.</p>
+    <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır. Dünya'daki uyduları görmek için Dünya'ya yakınlaşın.</p>
   </div>
 </div>
 
@@ -119,6 +122,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=6"></script>
+<script src="js/main.js?v=7"></script>
 </body>
 </html>
