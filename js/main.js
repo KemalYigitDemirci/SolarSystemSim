@@ -447,6 +447,88 @@
     return _accP;
   }
 
+  // ---------- Işık bükülmesi (fotonlar) ----------
+  // Zayıf alanda ışık, Newton'un öngördüğünün tam 2 katı sapar (GR'nin
+  // 1919 Eddington deneyiyle doğrulanan öngörüsü). Görülebilirlik için
+  // ışık hızı simülasyon ölçeğinde küçük seçildi.
+  var C_LIGHT = 50;
+  var photons = [];       // {pos, vel, v0, mesh, trail, beam}
+  var fadingTrails = [];  // sönümlenen ışık izleri
+  var photonGeo = new THREE.SphereGeometry(0.09, 8, 6);
+  var photonMat = new THREE.MeshBasicMaterial({ color: 0xfff6c0 });
+
+  function spawnLightBeam() {
+    var theta = Math.random() * Math.PI * 2;
+    var dir = new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta)); // geliş yönü
+    var perp = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
+    var impactParams = [3, 4.5, 6, 8, 10.5, 13];
+    var beam = { remaining: impactParams.length, maxDef: 0, absorbed: 0 };
+    impactParams.forEach(function (b) {
+      var start = dir.clone().multiplyScalar(-70).addScaledVector(perp, b);
+      var mesh = new THREE.Mesh(photonGeo, photonMat);
+      mesh.position.copy(start);
+      scene.add(mesh);
+      photons.push({
+        pos: start,
+        vel: dir.clone().multiplyScalar(C_LIGHT), // paralel demet
+        v0: dir.clone(),
+        mesh: mesh,
+        trail: new Trail(0xfff2a0, 300, 0.9),
+        beam: beam
+      });
+    });
+    setEvent("💡 Işık demeti gönderildi — bükülmeyi izleyin");
+  }
+
+  function finishPhoton(i, absorbed) {
+    var ph = photons[i];
+    scene.remove(ph.mesh);
+    fadingTrails.push(ph.trail);
+    var beam = ph.beam;
+    beam.remaining--;
+    if (absorbed) beam.absorbed++;
+    else {
+      var def = THREE.MathUtils.radToDeg(ph.v0.angleTo(ph.vel.clone().normalize()));
+      if (def > beam.maxDef) beam.maxDef = def;
+    }
+    if (beam.remaining === 0) {
+      var msg = "💡 Işık demeti geçti — en fazla sapma: " + beam.maxDef.toFixed(1) + "° (Dünya'ya en yakın ışın)";
+      if (beam.absorbed > 0) msg += " · " + beam.absorbed + " ışın yutuldu";
+      setEvent(msg);
+    }
+    photons.splice(i, 1);
+  }
+
+  function updatePhotons(dt) {
+    if (dt <= 0) return;
+    var n = Math.min(150, Math.max(1, Math.ceil(dt * C_LIGHT / 0.6)));
+    var h = dt / n;
+    for (var i = photons.length - 1; i >= 0; i--) {
+      var ph = photons[i];
+      for (var s = 0; s < n; s++) {
+        // ışık jeodeziği: Newton ivmesinin 2 katı, hız daima c
+        ph.vel.addScaledVector(accelAt(ph.pos), 2 * h).setLength(C_LIGHT);
+        ph.pos.addScaledVector(ph.vel, h);
+      }
+      ph.mesh.position.copy(ph.pos);
+      ph.trail.push(ph.pos);
+      var r = ph.pos.length();
+      if (r < EARTH_RADIUS) { finishPhoton(i, true); continue; }
+      if (r > 120) finishPhoton(i, false);
+    }
+  }
+
+  function updateFadingTrails() {
+    for (var i = fadingTrails.length - 1; i >= 0; i--) {
+      var t = fadingTrails[i];
+      t.line.material.opacity *= 0.985;
+      if (t.line.material.opacity < 0.03) {
+        t.dispose();
+        fadingTrails.splice(i, 1);
+      }
+    }
+  }
+
   // Çarpma parlaması
   var flashes = [];
   function addFlash(p, size) {
@@ -676,6 +758,7 @@
   });
 
   $("spawnMeteor").addEventListener("click", spawnMeteor);
+  $("spawnLight").addEventListener("click", spawnLightBeam);
   $("pauseBtn").addEventListener("click", function () {
     settings.paused = !settings.paused;
     this.textContent = settings.paused ? "▶ Devam" : "⏸ Duraklat";
@@ -716,6 +799,7 @@
     if (e.target.tagName === "INPUT") return;
     if (e.code === "Space") { e.preventDefault(); $("pauseBtn").click(); }
     else if (e.key === "m" || e.key === "M") spawnMeteor();
+    else if (e.key === "l" || e.key === "L") spawnLightBeam();
     else if (e.key === "r" || e.key === "R") $("resetCam").click();
   });
 
@@ -743,6 +827,7 @@
         if (bodies[bi].update(simTime, dt) === false) removeSatellite(bodies[bi]);
       }
       updateMeteors(dt);
+      updatePhotons(dt);
       pruneRipples();
 
       // izler
@@ -752,6 +837,7 @@
       }
     }
     updateFlashes();
+    updateFadingTrails();
 
     // Duraklatılmışken sahne değişmez; ızgara/kafes yalnızca bir ayar
     // değiştiyse yeniden hesaplanır (boşta CPU tasarrufu).

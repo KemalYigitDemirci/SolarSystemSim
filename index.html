@@ -34,6 +34,8 @@
   button:hover { background: #1f4680; }
   button.primary { background: #b0491f; border-color: #e07a3f; font-weight: 600; }
   button.primary:hover { background: #d15a26; }
+  button.light { background: #6b5c14; border-color: #c2a728; }
+  button.light:hover { background: #8a7719; }
 
   .hint { margin-top: 9px; font-size: 10.5px; color: #7f96b8; }
 
@@ -71,11 +73,12 @@
 
   <div class="btns">
     <button id="spawnMeteor" class="primary">☄ Meteor Gönder</button>
+    <button id="spawnLight" class="light">💡 Işık Demeti</button>
     <button id="pauseBtn">⏸ Duraklat</button>
     <button id="resetCam">🎥 Kamera</button>
     <button id="resetSats">🛰 Uyduları Sıfırla</button>
   </div>
-  <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · R = kamera</div>
+  <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera</div>
 </div>
 
 <div id="info" class="panel">
@@ -91,6 +94,7 @@
     <p><em>Izgara (uzay-zaman kumaşı):</em> Einstein'ın Genel Görelilik kuramına göre kütle, uzay-zamanı büker. Izgaradaki çukurlar her cismin kütleçekim potansiyelini (Φ = −GM/r) temsil eden bir <em>gömme diyagramıdır</em>. Dünya derin bir kuyu, Ay ve uydular daha küçük çukurlar oluşturur.</p>
     <p><em>3B kafes:</em> Bükülme yalnızca bir düzlemde değildir — uzayın kendisi her yönde kütlelere doğru büzülür. Kafes çizgilerinin cisimlere doğru çekilmesi bunu üç boyutta gösterir.</p>
     <p><em>Meteor:</em> "Meteor Gönder" düğmesi rastgele bir yönden meteor fırlatır. Meteor düz bir çizgide gitmek "ister"; ama bükülmüş uzay-zamanda düz çizgi (jeodezik) eğridir — yörüngesi Dünya ve Ay'ın çukurları tarafından saptırılır. Yeterince yavaşsa yakalanıp yörüngeye girer ya da çarpar; hızlıysa sapan etkisiyle savrulur. Meteorun kütlesi yalnızca görsel değildir: ağır bir meteor yakınından geçtiği <em>uyduların yörüngesini fiilen saptırır</em>, hatta uyduyu vurup düşürebilir. Bozulan takımyıldızı "Uyduları Sıfırla" ile geri getirebilirsiniz.</p>
+    <p><em>Işık bükülmesi:</em> "Işık Demeti" düğmesi Dünya'nın yanından geçen paralel bir foton demeti gönderir. GR'ye göre ışık, Newton kütleçekiminin öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b) — 1919 Eddington güneş tutulması gözlemiyle doğrulanan öngörü. Dünya'ya yakın ışınlar çok, uzak ışınlar az bükülür; buna <em>kütleçekimsel merceklenme</em> denir. Görülebilirlik için ışık hızı simülasyonda kasıtlı küçük seçilmiştir.</p>
     <p><em>Dalgalanmalar:</em> Meteor bir cismin yakınından geçtiğinde (enberi noktası) veya çarptığında ızgarada yayılan halkalar görürsünüz — hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî bir görselidir.</p>
     <p><em>Not:</em> Görülebilirlik için kütleler, boyutlar ve mesafeler gerçek ölçekte değildir; Ay ve uyduların bükmesi kasıtlı olarak abartılmıştır (gerçekte bir uydunun bükmesi ölçülemeyecek kadar küçüktür). Yörünge dinamiği zayıf alan limitinde Newton yaklaşımıyla hesaplanır.</p>
     <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır.</p>
@@ -99,6 +103,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=4"></script>
+<script src="js/main.js?v=5"></script>
 </body>
 </html>
