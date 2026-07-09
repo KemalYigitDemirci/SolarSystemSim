@@ -89,21 +89,22 @@
 
   #info { font-size: 12px; line-height: 1.7; }
 
+  /* Fizik kartı: ekranın orta-altında, iki sütunlu, kimseyle çakışmaz */
   #focusCard {
-    font-size: 12px; line-height: 1.7;
+    position: absolute; left: 50%; bottom: 14px;
+    width: 480px; max-width: calc(100vw - 620px);
+    min-width: 320px;
+    font-size: 12px; line-height: 1.6;
     animation: none;
-    max-height: 0; opacity: 0; transform: translateY(10px) scale(.97);
-    padding-top: 0; padding-bottom: 0; margin: 0; overflow: hidden;
-    pointer-events: none !important;
-    transition: max-height .35s ease, opacity .3s ease, padding .3s ease,
-                transform .3s cubic-bezier(.2,.8,.3,1);
+    opacity: 0; transform: translate(-50%, 14px) scale(.97);
+    pointer-events: none;
+    transition: opacity .3s ease, transform .3s cubic-bezier(.2,.8,.3,1);
   }
-  #focusCard.show {
-    max-height: 420px; opacity: 1; transform: none;
-    padding: 12px 14px; pointer-events: auto !important;
-  }
-  #focusCard b { color: #8fc4ff; font-size: 13px; }
-  button.danger { background: #6e1a1a; border-color: #c24444; margin-top: 6px; width: 100%; }
+  #focusCard.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #focusCard b { color: #8fc4ff; font-size: 14px; }
+  .fcGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; margin-top: 6px; }
+  .fcGrid em { color: #8fc4ff; font-style: normal; }
+  button.danger { background: #6e1a1a; border-color: #c24444; margin-top: 8px; width: 100%; }
   button.danger:hover { background: #8f2424; }
   #info b { color: #8fc4ff; }
 
@@ -149,12 +150,26 @@
 
   <div class="row"><label>🎥 Odak</label><select id="focusSel"></select></div>
   <div class="row"><label>🎯 Meteor hedefi</label><select id="targetSel"></select></div>
+  <div class="row"><label>🧪 Cisim türü</label>
+    <select id="throwType">
+      <option value="meteor">☄ Meteor</option>
+      <option value="isik">💡 Işık demeti</option>
+      <option value="gezegen">🪐 Gezegen</option>
+      <option value="uydu">🌑 Uydu / küçük cisim</option>
+      <option value="yildiz">⭐ Yıldız</option>
+      <option value="karadelik">⚫ Kara delik</option>
+    </select>
+  </div>
   <div class="row"><label>🖱 Fare ile fırlat</label>
     <div class="seg">
       <button id="aimNone" class="active">Kapalı</button>
-      <button id="aimMeteor">☄</button>
-      <button id="aimLight">💡</button>
+      <button id="aimOn">🎯 Nişan</button>
     </div>
+  </div>
+  <div class="btns">
+    <button id="addOrbit">➕ Yörüngeye Ekle</button>
+    <button id="swapBody">🔁 Odakla Değiştir</button>
+    <button id="resetSim">🔄 Sıfırla</button>
   </div>
 
   <div class="btns">
@@ -167,21 +182,23 @@
   <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın — kamera onu izler.</div>
 </div>
 
-<div id="leftBottom">
 <div id="focusCard" class="panel">
-  <b id="fcName"></b><br>
-  Yörünge: <span id="fcOrbit"></span><br>
-  Periyot: <span id="fcPeriod"></span><br>
-  Hız: <span id="fcSpeed"></span><br>
-  Kütle (sim): <span id="fcMass"></span><br>
-  Yüzey çekimi: <span id="fcGrav"></span><br>
-  Kaçış hızı: <span id="fcEsc"></span><br>
-  Schwarzschild yarıçapı: <span id="fcRs"></span><br>
-  Işık sapması (kenardan): <span id="fcDefl"></span><br>
-  Saat (Dünya'ya göre): <span id="fcClock"></span>
+  <b id="fcName"></b>
+  <div class="fcGrid">
+    <span>Yörünge: <em id="fcOrbit"></em></span>
+    <span>Periyot: <em id="fcPeriod"></em></span>
+    <span>Hız: <em id="fcSpeed"></em></span>
+    <span>Kütle (sim): <em id="fcMass"></em></span>
+    <span>Yüzey çekimi: <em id="fcGrav"></em></span>
+    <span>Kaçış hızı: <em id="fcEsc"></em></span>
+    <span>Schwarzschild r: <em id="fcRs"></em></span>
+    <span>Saat: <em id="fcClock"></em></span>
+    <span style="grid-column: 1 / -1">Işık sapması (kenardan): <em id="fcDefl"></em></span>
+  </div>
   <button id="fcDrop" class="danger">🔥 Güneş'e Düşür</button>
 </div>
 
+<div id="leftBottom">
 <div id="info" class="panel">
   <b>Sim. zamanı:</b> <span id="iTime">0.0</span> s &nbsp;·&nbsp; <b>FPS:</b> <span id="iFps">—</span><br>
   <b>Meteor sayısı:</b> <span id="iMeteors">0</span><br>
@@ -206,7 +223,10 @@
     <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin ~1.2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Dünya, referans çerçevesi olduğu için korunur.</p>
     <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
     <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
-    <p><em>Fare ile fırlatma:</em> "🖱 Fare ile fırlat" seçiminden ☄ ya da 💡 modunu açın; imleç artıya döner ve <em>tıkladığınız yöne</em> kameradan meteor ya da paralel ışık demeti fırlatılır. Işık demetinin geçişi bittiğinde ölçülen sapma, GR öngörüsü α = 4GM/c²b ile birlikte raporlanır. Esc modu kapatır.</p>
+    <p><em>N-cisim fiziği:</em> Gezegenler hazır yörüngelerde dönmez — hepsi sayısal entegre edilir (simetrik hız-Verlet). Olaya karışan her cisim <em>tam kuvvetle</em> etkileşir: düşürülen gezegen yol boyunca diğerlerini sürükler, eklenen yıldız/kara delik bütün sistemi sarsar, %35'ten fazla sarsılan gezegen yörüngesinden "kopar" ve kalıcı olarak serbestleşir; gezegenler birbiriyle çarpışıp parçalanabilir. (Sakin durumdaki yerli gezegenler birbirini çekmez: abartılı kütleli sıkışık sistem aksi halde dakikalar içinde kendini dağıtıyor — denedik!) Soluk çemberler başlangıç yörüngeleridir; kaos hâkim olursa "🔄 Sıfırla".</p>
+    <p><em>Fare ile fırlatma:</em> "🧪 Cisim türü" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), "🎯 Nişan"ı açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
+    <p><em>Yörüngeye ekleme ve değiştirme:</em> "➕ Yörüngeye Ekle" seçili türü rastgele bir dairesel güneş yörüngesine yerleştirir (tür "uydu" ise ve bir gezegene odaklıysanız, uydu o gezegenin çevresine eklenir). "🔁 Odakla Değiştir" odaklandığınız gezegeni seçili türle değiştirir — konumu, hızı ve ayları yeni cisme aktarılır: Satürn'ü kara delikle değiştirip Titan'ın olay ufku çevresinde dönüşünü izleyin!</p>
+    <p><em>Kara delik:</em> Yarıçapı gerçek olay ufkudur (r = 2Gm/c²). Yaklaşan meteor, gezegen ve ışık yutulur; her yutuşta kütlesi ve uzay-zaman kuyusu büyür. Dünya, referans çerçevesi olduğu için yutulamaz.</p>
     <p><em>Schwarzschild yarıçapı:</em> Fizik kartındaki bu değer, cismin tüm kütlesi o yarıçapa sıkıştırılsaydı kara delik olacağı sınırdır (r<sub>s</sub> = 2Gm/c²). Simülasyon birimlerinde Dünya için ~0.05 birim — gerçekte 9 mm!</p>
     <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegen yörüngeleri Kepler hareketiyle, Merkür/uydular/meteorlar hız-Verlet entegrasyonuyla hesaplanır. Sim sabitleri: G=1, M<sub>☉</sub>=20000, c=200 (devinim için c=380).</p>
     <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır. Dünya'daki uyduları görmek için Dünya'ya yakınlaşın.</p>
@@ -225,6 +245,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=14"></script>
+<script src="js/main.js?v=21"></script>
 </body>
 </html>
