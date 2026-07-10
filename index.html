@@ -59,6 +59,11 @@
     flex: 1.4; background: #101c33; color: #cfe3ff; border: 1px solid #3a6db5;
     border-radius: 6px; padding: 3px 4px; font-size: 12px;
   }
+  .row input[type=text] {
+    flex: 1.4; background: #101c33; color: #cfe3ff; border: 1px solid #3a6db5;
+    border-radius: 6px; padding: 3px 6px; font-size: 12px;
+  }
+  .row input[type=text]::placeholder { color: #5a7398; }
   .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 10px 0; }
   .checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
   .checks input { accent-color: #4da3ff; }
@@ -164,7 +169,7 @@
 
   <div class="checks">
     <label><input type="checkbox" id="showGrid" checked> Izgara (kumaş)</label>
-    <label><input type="checkbox" id="showLattice" checked> 3B kafes</label>
+    <label><input type="checkbox" id="showLattice" checked> 3B bükülme</label>
     <label><input type="checkbox" id="showTrails" checked> Yörünge izleri</label>
     <label><input type="checkbox" id="showLabels" checked> Etiketler</label>
   </div>
@@ -188,6 +193,7 @@
 
 <div id="creator" class="panel">
   <h2>🧪 Cisim Oluştur <button id="creatorClose">✕</button></h2>
+  <div class="row"><label>İsim</label><input type="text" id="newName" maxlength="20" placeholder="(otomatik)"></div>
   <div class="row"><label>Tür</label>
     <select id="throwType">
       <option value="meteor">☄ Meteor</option>
@@ -239,7 +245,7 @@
 
 <div id="leftBottom">
 <div id="info" class="panel">
-  <b>Sim. zamanı:</b> <span id="iTime">0.0</span> s &nbsp;·&nbsp; <b>FPS:</b> <span id="iFps">—</span><br>
+  <b>Sim. zamanı:</b> <span id="iTime">0 saat</span> &nbsp;·&nbsp; <b>FPS:</b> <span id="iFps">—</span><br>
   <b>Meteor sayısı:</b> <span id="iMeteors">0</span><br>
   <b>Son yakın geçiş:</b> <span id="iPerigee">—</span><br>
   <b>Merkür devinimi:</b> <span id="iPrec">ölçülüyor…</span><br>
@@ -260,6 +266,9 @@
     <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
     <p><em>Doğal uydular:</em> Dünya'nın Ay'ının yanında Jüpiter'in dört Galilei uydusu (İo, Europa, Ganymede, Callisto) ve Satürn'ün Titan ile Enceladus'u kendi Kepler yörüngelerinde dolanır. Görmek için gezegene odaklanıp yakınlaşın — her uydu odak menüsünden de seçilebilir ve fizik kartında ebeveynine göre yörüngesi gösterilir.</p>
     <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin ~1.2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Dünya, referans çerçevesi olduğu için korunur.</p>
+    <p><em>SI birimleri:</em> Tüm nicelikler SI'ya çevrilir; çapa Dünya'dır: 30 sim-kütle = 5.97×10²⁴ kg, Dünya yörüngesi = 1 AU, Dünya yılı = 1 yıl. Bu çapayla Dünya'nın yörünge hızı kendiliğinden gerçek değerine oturur (~29.8 km/s). Birimler büyüdükçe otomatik değişir (m → km, s → gün → yıl, ×10ⁿ gösterimi). Notlar: cisim <em>boyutları</em> görsel olarak devasa büyütüldüğü için yüzey çekimi/kaçış hızı gibi yüzey nicelikleri gerçekten küçük çıkar; sim Güneş'i ~667 Dünya kütlesindedir (gerçekte 333.000) — G=1 oyuncak sisteminin dürüst sonuçları.</p>
+    <p><em>Etkileşimli kuşaklar:</em> Asteroit ve Kuiper kuşağındaki 7400 parçacık artık gerçek test parçacığıdır: Güneş'in ve tüm gezegen/yıldız/kara deliklerin çekimini hisseder, çarparsa yutulur. Kuşağın içine bir kara delik yerleştirin — etrafında boşluk açar ve parçacık akıntıları oluşturur (kütlesizdirler: kimseyi çekmezler).</p>
+    <p><em>Hedefe atış:</em> 🎯 modunda tıkladığınız şey bir <em>cisimse</em> meteor/ışın öngörülü atışla ona gönderilir; boş ekliptik noktasıysa tam o noktaya nişan alınır.</p>
     <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
     <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
     <p><em>Tam fizik (sandbox):</em> Hiçbir yapay kısıt yok — Güneş, tüm gezegenler, eklenen her cisim ve meteorlar <em>her an birbirini tam kuvvetle çeker</em> (simetrik hız-Verlet N-cisim). Bunu mümkün kılan şey kütle oranlarının gerçekçiye çekilmesidir: Jüpiter/Güneş artık ~%0.5 (gerçekte %0.1; eski abartılı %20 oranında sistem kendini dağıtıyordu). Görsel kuyu derinlikleri hâlâ kasıtlı abartılıdır — dinamik ile görselleştirme ayrıdır. Gezegenler çarpışıp parçalanabilir, kara delikler yutabilir; kaos hâkim olursa "🔄 Sıfırla".</p>
@@ -287,6 +296,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=26"></script>
+<script src="js/main.js?v=27"></script>
 </body>
 </html>
