@@ -1,5 +1,25 @@
 # Sürüm Geçmişi
 
+## v10 — Tam fizik sandbox (2026-07-10)
+
+- **Yapay kısıt sıfır:** yörünge bekçisi, kuplaj kısıtları ve meteor kuvvet
+  kısması kaldırıldı — her cisim her an herkesi tam kuvvetle çeker. Bunu
+  mümkün kılan, dinamik kütlelerin gerçekçi oranlara inmesi (Jüpiter/Güneş
+  %0.25). Görsel kuyu derinlikleri kasıtlı abartılı kalır (ayrı katman).
+- **Rezonans avı (belgelenmiş):** Satürn 165'te Jüpiter'le 8:5 rezonansına
+  oturup dışa göçüyor, Uranüs'ü eziyordu → r=182'ye (oran 1.87, güçlü
+  rezonanslardan uzak) taşındı; dış gezegenler seyreltildi. 181 sim-saniye
+  koşusunda 9 gezegen hayatta; Mars'ın Jüpiter kaynaklı 80→88 salınımı
+  gibi GERÇEK tedirginlikler artık görünür. Merkür devinimi +9°/tur
+  (GR + gerçek gezegensel katkı).
+- **🧪 Cisim Oluştur paneli:** oluşturma kontrolleri yalnızca istenince
+  açılan ayrı panele taşındı (✕ kapatınca modlar da kapanır).
+- **3B uzay-zaman:** kumaş 3 katman (ana + ±90); kafes ±300 ve gerilmeye
+  göre camgöbeği parlıyor.
+- **Görsel:** PBR malzemeler, kaynayan Güneş yüzeyi, dev gezegen
+  atmosferleri, 5 arka plan nebulası, pozlama 1.22.
+- **Ölçek:** Merkür a=21 … Plüton 295, Kuiper 265-320, ızgara 640 birim.
+
 ## v9 — Tıkla-yerleştir ve özellik ön-seçimi (2026-07-10)
 
 - **Çakışma düzeltmesi:** kontrol paneli bilgi paneline 300px yer bırakır,
