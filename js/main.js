@@ -26,6 +26,9 @@
     meteorSpeed: 40,
     meteorMass: 40,
     addRadius: 60,
+    newMass: 800,     // eklenecek cismin özellikleri (önceden seçilir)
+    newSize: 1.3,
+    newSpeedPct: 100, // dairesel hızın yüzdesi
     showGrid: true,
     showLattice: true,
     showTrails: true,
@@ -1180,15 +1183,20 @@
       return null;
     }
     var td = bodyTypeDefs[typeKey];
+    // özellikler kullanıcı kaydırıcılarından ("⚙ Yeni kütle/boyut")
+    var mUse = Math.max(10, settings.newMass);
+    var RUse = typeKey === "karadelik"
+      ? Math.max(0.3, 2 * G * mUse / (C_LIGHT * C_LIGHT)) // olay ufku fizikten
+      : Math.max(0.1, settings.newSize);
     var names = { gezegen: "Gezegen", uydu: "Küçük Cisim", yildiz: "Yıldız", karadelik: "Kara Delik" };
     var name = names[typeKey] + "-" + (spawnCounter++);
     var mesh, labelColor = "#cfe3ff";
     if (typeKey === "yildiz") {
       mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(td.R, 32, 24),
+        new THREE.SphereGeometry(RUse, 32, 24),
         new THREE.MeshBasicMaterial({ map: makeSunTexture() })
       );
-      mesh.add(makeGlowSprite("rgba(255,220,140,0.85)", "rgba(255,160,60,0.3)", "rgba(255,120,30,0)", td.R * 6));
+      mesh.add(makeGlowSprite("rgba(255,220,140,0.85)", "rgba(255,160,60,0.3)", "rgba(255,120,30,0)", RUse * 6));
       if (dynStarLights < 2) { // ışık kaynağı sınırı
         mesh.add(new THREE.PointLight(0xffd9a0, 0.9, 150, 2));
         dynStarLights++;
@@ -1196,11 +1204,11 @@
       labelColor = "#ffd980";
     } else if (typeKey === "karadelik") {
       mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(td.R, 32, 24),
+        new THREE.SphereGeometry(RUse, 32, 24),
         new THREE.MeshBasicMaterial({ color: 0x000000 })
       );
       var disk = new THREE.Mesh(
-        new THREE.RingGeometry(td.R * 2.4, td.R * 5.0, 48),
+        new THREE.RingGeometry(RUse * 2.4, RUse * 5.0, 48),
         new THREE.MeshBasicMaterial({
           color: 0xff8830, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending, depthWrite: false
@@ -1208,24 +1216,24 @@
       );
       disk.rotation.x = Math.PI / 2 - 0.35;
       mesh.add(disk);
-      mesh.add(makeGlowSprite("rgba(150,80,255,0.3)", "rgba(80,40,160,0.12)", "rgba(0,0,0,0)", td.R * 7, 0.8));
+      mesh.add(makeGlowSprite("rgba(150,80,255,0.3)", "rgba(80,40,160,0.12)", "rgba(0,0,0,0)", RUse * 7, 0.8));
       labelColor = "#c9a0ff";
     } else {
       var cp = rockPalette[Math.floor(Math.random() * rockPalette.length)];
       mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(td.R, 32, 24),
+        new THREE.SphereGeometry(RUse, 32, 24),
         new THREE.MeshPhongMaterial({ map: makeRockyTexture(cp[0], cp[1], 70), shininess: 8 })
       );
     }
     var p = {
       name: name, dat: name + "'e",
-      m: td.m, R: td.R, orbitR: null, // serbest cisim: kart anlık uzaklığı gösterir
+      m: mUse, R: RUse, orbitR: null, // serbest cisim: kart anlık uzaklığı gösterir
       pos: pos.clone(), vel: vel.clone(),
       _a1: new THREE.Vector3(), _a2: new THREE.Vector3(),
-      gridSoft: td.gs,
+      gridSoft: Math.max(0.4, td.gs * (RUse / td.R)),
       gridMass: function () { return td.gm * (this.m / td.m); }, // kara delik yuttukça derinleşir
       mesh: mesh,
-      R0: td.R,
+      R0: RUse,
       spin: 0.3,
       isBH: typeKey === "karadelik",
       isStar: typeKey === "yildiz",
@@ -1265,6 +1273,91 @@
   function showAddPreview() {
     addPreview.scale.setScalar(settings.addRadius);
     addPreviewT = 2.2;
+  }
+
+  // ---------- Yerleştirme modu önizlemesi ----------
+  // İmleç ekliptik düzlemde gezerken, seçilen hız yüzdesine göre
+  // ÖNGÖRÜLEN yörünge (daire/elips) canlı çizilir; kaçış hızındaysa
+  // işaret kırmızıya döner.
+  var PREVIEW_PTS = 96;
+  var orbitPreview = (function () {
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array((PREVIEW_PTS + 1) * 3), 3));
+    var line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+      color: 0x66ff99, transparent: true, opacity: 0.65
+    }));
+    line.visible = false;
+    line.frustumCulled = false;
+    scene.add(line);
+    return line;
+  })();
+  var placeMarker = makeGlowSprite("rgba(120,255,150,0.9)", "rgba(60,200,90,0.3)", "rgba(0,0,0,0)", 4, 0.9);
+  placeMarker.visible = false;
+  scene.add(placeMarker);
+
+  function eclipticPoint(ndcX, ndcY) {
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+    var o = raycaster.ray.origin, d = raycaster.ray.direction;
+    if (Math.abs(d.y) < 1e-4) return null;
+    var t = -o.y / d.y;
+    if (t <= 0) return null;
+    return o.clone().addScaledVector(d, t);
+  }
+
+  function updatePlacePreview(point) {
+    var r = point.length();
+    if (r < R_SUN + 2 || r > 400) {
+      orbitPreview.visible = false;
+      placeMarker.visible = false;
+      return;
+    }
+    placeMarker.position.copy(point);
+    placeMarker.visible = true;
+
+    var mu = G * M_SUN;
+    var v = Math.sqrt(mu / r) * settings.newSpeedPct / 100;
+    var inv2a = 2 / r - v * v / mu; // = 1/a
+    if (inv2a <= 0.0004) {
+      // kaçış (ya da sınırda): bağlı yörünge yok
+      orbitPreview.visible = false;
+      placeMarker.material.color.setHex(0xff5555);
+      return;
+    }
+    placeMarker.material.color.setHex(0xffffff);
+    var a = 1 / inv2a;
+    var e = Math.abs(1 - r / a); // teğetsel fırlatma
+    var th0 = Math.atan2(point.z, point.x);
+    var periAtPoint = v * v > mu / r; // hızlıysa nokta enberi, yavaşsa enöte
+    var shift = periAtPoint ? th0 : th0 - Math.PI;
+    var arr = orbitPreview.geometry.attributes.position.array;
+    for (var i = 0; i <= PREVIEW_PTS; i++) {
+      var th = (i / PREVIEW_PTS) * Math.PI * 2;
+      var rr = a * (1 - e * e) / (1 + e * Math.cos(th));
+      var w = th + shift;
+      arr[i * 3] = Math.cos(w) * rr;
+      arr[i * 3 + 1] = 0;
+      arr[i * 3 + 2] = Math.sin(w) * rr;
+    }
+    orbitPreview.geometry.attributes.position.needsUpdate = true;
+    orbitPreview.visible = true;
+  }
+
+  function placeBodyAt(point) {
+    var r = point.length();
+    if (r < R_SUN + 2) { setEvent("📍 Güneş'in bu kadar yakınına yerleştirilemez"); return; }
+    var type = $("throwType").value;
+    if (type === "isik") { setEvent("💡 Işık yerleştirilemez — fırlatın!"); return; }
+    var v = Math.sqrt(G * M_SUN / r) * settings.newSpeedPct / 100;
+    var vel = new THREE.Vector3(-point.z / r, 0, point.x / r).multiplyScalar(v);
+    if (type === "meteor") {
+      launchMeteor(point.clone(), vel, " — buraya yerleştirildi (r=" + r.toFixed(0) + ")");
+      return;
+    }
+    var nb = createDynamicBody(type, point, vel);
+    if (nb) {
+      setEvent("📍 " + nb.name + " yerleştirildi (r=" + r.toFixed(0) +
+        ", hız dairesel %" + settings.newSpeedPct + ")");
+    }
   }
 
   // ---------- Meteorlar ----------
@@ -1623,10 +1716,18 @@
   function setAimMode(m) {
     aimMode = m;
     $("aimNone").classList.toggle("active", m === "none");
-    $("aimOn").classList.toggle("active", m !== "none");
+    $("aimOn").classList.toggle("active", m === "throw");
+    $("placeOn").classList.toggle("active", m === "place");
     renderer.domElement.style.cursor = m === "none" ? "" : "crosshair";
-    if (m !== "none") {
+    if (m !== "place") {
+      orbitPreview.visible = false;
+      placeMarker.visible = false;
+    }
+    if (m === "throw") {
       setEvent("🖱 Nişan modu: tıkladığınız yöne " + throwTypeName() + " fırlatılır (Esc = kapat)");
+    } else if (m === "place") {
+      setEvent("📍 Yerleştirme modu: imleci gezdirin — öngörülen yörünge çizilir; tıklayınca " +
+        throwTypeName() + " oraya konur (Esc = kapat)");
     }
   }
 
@@ -1658,6 +1759,12 @@
   renderer.domElement.addEventListener("pointerdown", function (e) {
     downXY = [e.clientX, e.clientY];
   });
+  renderer.domElement.addEventListener("pointermove", function (e) {
+    if (aimMode !== "place") return;
+    var pt = eclipticPoint((e.clientX / viewW()) * 2 - 1, -(e.clientY / viewH()) * 2 + 1);
+    if (pt) updatePlacePreview(pt);
+    else { orbitPreview.visible = false; placeMarker.visible = false; }
+  });
   renderer.domElement.addEventListener("pointerup", function (e) {
     if (!downXY) return;
     var dx = e.clientX - downXY[0], dy = e.clientY - downXY[1];
@@ -1665,7 +1772,12 @@
     if (dx * dx + dy * dy > 36) return;
     var ndcX = (e.clientX / viewW()) * 2 - 1;
     var ndcY = -(e.clientY / viewH()) * 2 + 1;
-    if (aimMode !== "none") { launchFromMouse(ndcX, ndcY); return; }
+    if (aimMode === "place") {
+      var pt = eclipticPoint(ndcX, ndcY);
+      if (pt) placeBodyAt(pt);
+      return;
+    }
+    if (aimMode === "throw") { launchFromMouse(ndcX, ndcY); return; }
     raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
     var meshes = focusList.map(function (f) { return f.body.mesh; });
     var hits = raycaster.intersectObjects(meshes, true);
@@ -1703,6 +1815,9 @@
   bindSlider("meteorMass", "meteorMass", function (v) { return v.toFixed(0); });
   bindSlider("addRadius", "addRadius", function (v) { return v.toFixed(0); });
   $("addRadius").addEventListener("input", showAddPreview);
+  bindSlider("newMass", "newMass", function (v) { return v.toFixed(0); });
+  bindSlider("newSize", "newSize", function (v) { return v.toFixed(2); });
+  bindSlider("newSpeedPct", "newSpeedPct", function (v) { return v.toFixed(0); });
 
   function bindCheck(id, key) {
     $(id).addEventListener("change", function (e) {
@@ -1771,8 +1886,29 @@
   $("spawnLight").addEventListener("click", spawnLightBeam);
   $("aimNone").addEventListener("click", function () { setAimMode("none"); });
   $("aimOn").addEventListener("click", function () { setAimMode("throw"); });
+  $("placeOn").addEventListener("click", function () { setAimMode("place"); });
+
+  // tür değişince o türün varsayılan kütle/boyutu kaydırıcılara yüklenir
+  var typeDefaults = {
+    meteor: { m: 40, R: 0.5 },
+    gezegen: { m: 800, R: 1.3 },
+    uydu: { m: 80, R: 0.55 },
+    yildiz: { m: 8000, R: 3.4 },
+    karadelik: { m: 15000, R: 0.75 }
+  };
+  function applyTypeDefaults() {
+    var d = typeDefaults[$("throwType").value];
+    if (!d) return;
+    settings.newMass = d.m;
+    settings.newSize = d.R;
+    $("newMass").value = d.m;
+    $("newMassV").textContent = d.m.toFixed(0);
+    $("newSize").value = d.R;
+    $("newSizeV").textContent = d.R.toFixed(2);
+  }
   $("throwType").addEventListener("change", function () {
-    if (aimMode !== "none") setAimMode("throw"); // mod mesajını tazele
+    applyTypeDefaults();
+    if (aimMode !== "none") setAimMode(aimMode); // mod mesajını tazele
   });
   $("fcDrop").addEventListener("click", function () { dropIntoSun(focusBody); });
 
