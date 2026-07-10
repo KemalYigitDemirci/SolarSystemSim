@@ -1,5 +1,22 @@
 # Sürüm Geçmişi
 
+## v11 — SI birimleri, etkileşimli kuşaklar, hedefe atış (2026-07-10)
+
+- **SI birim sistemi:** çapa Dünya (30 sim-kütle = 5.97×10²⁴ kg, 58 birim
+  = 1 AU, Dünya periyodu = 1 yıl) — Dünya'nın yörünge hızı kendiliğinden
+  29.8 km/s'ye oturdu (doğrulandı). Tüm kaydırıcılar, fizik kartı, sim
+  zamanı ve olay mesajları SI; birimler otomatik ölçeklenir (m→km,
+  gün→yıl, ×10ⁿ). Çarpışma enerjileri Joule. Yüzey nicelikleri gerçek
+  G/c ile; ışık sapması yay-saniye.
+- **Etkileşimli kuşaklar:** 7400 kuşak parçacığı gerçek test parçacığı
+  oldu — Güneş + tüm büyük cisimlerin çekimini hissediyor, yutulabiliyor.
+  Test: kuşağa konan kara delik 15 sim-saniyede 155 parçacık süpürdü.
+- **Hedefe atış:** 🎯 tıklanan cisme öngörülü atış, boş noktaya tam nişan.
+- **İsimlendirme:** oluşturulan cisimlere panelden özel ad verilebiliyor.
+- **3B bükülme:** kumaş 5 katman (±55, ±115), kafes çekimi 4.5 ve daha
+  sık örgü — hacimsel bükülme çok daha belirgin; tek anahtarla açılıp
+  kapanıyor.
+
 ## v10 — Tam fizik sandbox (2026-07-10)
 
 - **Yapay kısıt sıfır:** yörünge bekçisi, kuplaj kısıtları ve meteor kuvvet
