@@ -1,5 +1,19 @@
 # Sürüm Geçmişi
 
+## v9 — Tıkla-yerleştir ve özellik ön-seçimi (2026-07-10)
+
+- **Çakışma düzeltmesi:** kontrol paneli bilgi paneline 300px yer bırakır,
+  taşan içerik panel içinde kayar — sol sütun çakışması yapısal olarak bitti.
+- **📍 Tıkla-yerleştir modu:** imleç gezerken tıklanacak noktadaki cismin
+  öngörülen Kepler yörüngesi canlı çizilir (%100 hız = çember, farklı
+  hızlarda elips, kaçışta kırmızı işaret); tıklayınca cisim oraya konur,
+  mod Esc'e kadar açık kalır. Doğrulama: r=369'a %70 hızla yerleştirme
+  birebir (v = 0.7 × v_dairesel).
+- **Özellik ön-seçimi:** ⚙ yeni kütle / boyut / hız kaydırıcıları tüm
+  ekleme yollarında (yerleştir, yörüngeye ekle, fırlat, değiştir) geçerli;
+  tür değişince varsayılanlar yüklenir; kara delik yarıçapı kütleden
+  (r_s = 2Gm/c²) hesaplanır.
+
 ## v8 — Büyük ölçek, yer seçimi ve fizik düzenleme (2026-07-10)
 
 - **Ölçek büyütme:** yörüngeler ~1.6× genişledi (Merkür a=14 … Plüton 172,
