@@ -91,6 +91,22 @@
 
   #info { font-size: 12px; line-height: 1.7; }
 
+  /* Cisim Oluştur paneli: yalnızca istenince açılır, ana panelin sağında */
+  #creator {
+    top: 14px; left: 292px; width: 280px;
+    max-height: calc(100vh - 28px); overflow-y: auto;
+    opacity: 0; transform: translateX(-14px) scale(.98);
+    pointer-events: none; animation: none;
+    transition: opacity .3s ease, transform .3s cubic-bezier(.2,.8,.3,1);
+  }
+  #creator.open { opacity: 1; transform: none; pointer-events: auto; }
+  #creator h2 {
+    font-size: 14px; color: #8fc4ff;
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px;
+  }
+  #creator h2 button { padding: 2px 9px; font-size: 12px; }
+
   /* Fizik kartı: ekranın orta-altında, iki sütunlu, kimseyle çakışmaz */
   #focusCard {
     position: absolute; left: 50%; bottom: 14px;
@@ -144,7 +160,7 @@
   <div class="row"><label>Bükülme şiddeti</label><input type="range" id="warp" min="0" max="3" step="0.05" value="1"><span class="val" id="warpV">1.0</span></div>
   <div class="row"><label>Kütle abartması<br><small style="color:#7f96b8">(Ay / uydular)</small></label><input type="range" id="massEx" min="0" max="8" step="0.1" value="3"><span class="val" id="massExV">3.0</span></div>
   <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="15" max="70" step="1" value="40"><span class="val" id="meteorSpeedV">40</span></div>
-  <div class="row"><label>Meteor kütlesi</label><input type="range" id="meteorMass" min="5" max="120" step="1" value="40"><span class="val" id="meteorMassV">40</span></div>
+  <div class="row"><label>Meteor kütlesi</label><input type="range" id="meteorMass" min="1" max="60" step="1" value="15"><span class="val" id="meteorMassV">15</span></div>
 
   <div class="checks">
     <label><input type="checkbox" id="showGrid" checked> Izgara (kumaş)</label>
@@ -155,30 +171,8 @@
 
   <div class="row"><label>🎥 Odak</label><select id="focusSel"></select></div>
   <div class="row"><label>🎯 Meteor hedefi</label><select id="targetSel"></select></div>
-  <div class="row"><label>🧪 Cisim türü</label>
-    <select id="throwType">
-      <option value="meteor">☄ Meteor</option>
-      <option value="isik">💡 Işık demeti</option>
-      <option value="gezegen">🪐 Gezegen</option>
-      <option value="uydu">🌑 Uydu / küçük cisim</option>
-      <option value="yildiz">⭐ Yıldız</option>
-      <option value="karadelik">⚫ Kara delik</option>
-    </select>
-  </div>
-  <div class="row"><label>⚙ Yeni kütle</label><input type="range" id="newMass" min="10" max="30000" step="10" value="800"><span class="val" id="newMassV">800</span></div>
-  <div class="row"><label>⚙ Yeni boyut</label><input type="range" id="newSize" min="0.1" max="8" step="0.05" value="1.3"><span class="val" id="newSizeV">1.30</span></div>
-  <div class="row"><label>⚙ Hız (dairesel %)</label><input type="range" id="newSpeedPct" min="30" max="150" step="1" value="100"><span class="val" id="newSpeedPctV">100</span></div>
-  <div class="row"><label>📍 Ekleme yarıçapı</label><input type="range" id="addRadius" min="20" max="190" step="1" value="60"><span class="val" id="addRadiusV">60</span></div>
-  <div class="row"><label>🖱 Fare modu</label>
-    <div class="seg">
-      <button id="aimNone" class="active">Kapalı</button>
-      <button id="aimOn">🎯</button>
-      <button id="placeOn">📍</button>
-    </div>
-  </div>
   <div class="btns">
-    <button id="addOrbit">➕ Yörüngeye Ekle</button>
-    <button id="swapBody">🔁 Odakla Değiştir</button>
+    <button id="creatorToggle">🧪 Cisim Oluştur…</button>
     <button id="resetSim">🔄 Sıfırla</button>
   </div>
 
@@ -190,6 +184,36 @@
     <button id="resetSats">🛰 Uyduları Sıfırla</button>
   </div>
   <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın — kamera onu izler.</div>
+</div>
+
+<div id="creator" class="panel">
+  <h2>🧪 Cisim Oluştur <button id="creatorClose">✕</button></h2>
+  <div class="row"><label>Tür</label>
+    <select id="throwType">
+      <option value="meteor">☄ Meteor</option>
+      <option value="isik">💡 Işık demeti</option>
+      <option value="gezegen" selected>🪐 Gezegen</option>
+      <option value="uydu">🌑 Uydu / küçük cisim</option>
+      <option value="yildiz">⭐ Yıldız</option>
+      <option value="karadelik">⚫ Kara delik</option>
+    </select>
+  </div>
+  <div class="row"><label>⚙ Kütle</label><input type="range" id="newMass" min="1" max="20000" step="1" value="60"><span class="val" id="newMassV">60</span></div>
+  <div class="row"><label>⚙ Boyut</label><input type="range" id="newSize" min="0.1" max="8" step="0.05" value="1.6"><span class="val" id="newSizeV">1.60</span></div>
+  <div class="row"><label>⚙ Hız (dairesel %)</label><input type="range" id="newSpeedPct" min="30" max="150" step="1" value="100"><span class="val" id="newSpeedPctV">100</span></div>
+  <div class="row"><label>📍 Ekleme yarıçapı</label><input type="range" id="addRadius" min="25" max="300" step="1" value="90"><span class="val" id="addRadiusV">90</span></div>
+  <div class="row"><label>🖱 Fare modu</label>
+    <div class="seg">
+      <button id="aimNone" class="active">Kapalı</button>
+      <button id="aimOn">🎯</button>
+      <button id="placeOn">📍</button>
+    </div>
+  </div>
+  <div class="btns">
+    <button id="addOrbit">➕ Yörüngeye Ekle</button>
+    <button id="swapBody">🔁 Odakla Değiştir</button>
+  </div>
+  <div class="hint">🎯 = tıklanan yöne fırlat · 📍 = tıklanan noktaya koy (öngörülen yörünge canlı çizilir; kaçış hızında işaret kırmızı olur)</div>
 </div>
 
 <div id="focusCard" class="panel">
@@ -238,7 +262,9 @@
     <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin ~1.2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Dünya, referans çerçevesi olduğu için korunur.</p>
     <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
     <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
-    <p><em>N-cisim fiziği:</em> Gezegenler hazır yörüngelerde dönmez — hepsi sayısal entegre edilir (simetrik hız-Verlet). Olaya karışan her cisim <em>tam kuvvetle</em> etkileşir: düşürülen gezegen yol boyunca diğerlerini sürükler, eklenen yıldız/kara delik bütün sistemi sarsar, %35'ten fazla sarsılan gezegen yörüngesinden "kopar" ve kalıcı olarak serbestleşir; gezegenler birbiriyle çarpışıp parçalanabilir. (Sakin durumdaki yerli gezegenler birbirini çekmez: abartılı kütleli sıkışık sistem aksi halde dakikalar içinde kendini dağıtıyor — denedik!) Soluk çemberler başlangıç yörüngeleridir; kaos hâkim olursa "🔄 Sıfırla".</p>
+    <p><em>Tam fizik (sandbox):</em> Hiçbir yapay kısıt yok — Güneş, tüm gezegenler, eklenen her cisim ve meteorlar <em>her an birbirini tam kuvvetle çeker</em> (simetrik hız-Verlet N-cisim). Bunu mümkün kılan şey kütle oranlarının gerçekçiye çekilmesidir: Jüpiter/Güneş artık ~%0.5 (gerçekte %0.1; eski abartılı %20 oranında sistem kendini dağıtıyordu). Görsel kuyu derinlikleri hâlâ kasıtlı abartılıdır — dinamik ile görselleştirme ayrıdır. Gezegenler çarpışıp parçalanabilir, kara delikler yutabilir; kaos hâkim olursa "🔄 Sıfırla".</p>
+    <p><em>Cisim oluşturma paneli:</em> "🧪 Cisim Oluştur…" düğmesi ayrı bir panel açar (işiniz bitince ✕ ile kapanır): tür, kütle, boyut, hız yüzdesi ve ekleme yarıçapını seçin; 🎯 tıklanan yöne fırlatır, 📍 tıklanan noktaya öngörülen yörüngeyi çizerek yerleştirir.</p>
+    <p><em>3B uzay-zaman:</em> Kumaş artık üç katmandır — ana düzlemin 90 birim üstünde ve altında iki katman daha aynı potansiyelle bükülür; yandan bakınca kuyuların hacimsel olduğu görülür. Kafes çizgileri de büküldükleri yerde camgöbeği parlar. "3B kafes" anahtarı katmanları ve kafesi birlikte yönetir.</p>
     <p><em>Fare ile fırlatma:</em> "🧪 Cisim türü" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), "🎯 Nişan"ı açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
     <p><em>Cisim yerleştirme:</em> Önce özellikleri seçin — "🧪 Cisim türü" (tür değişince varsayılan kütle/boyut yüklenir), "⚙ Yeni kütle / boyut" ve "⚙ Hız" (dairesel hızın yüzdesi: %100 çember, altı elips-içeri, üstü elips-dışarı, çok yüksekse kaçış). Sonra <em>📍 fare modunu</em> açın: imleç ekliptik düzlemde gezerken <em>öngörülen yörünge</em> canlı çizilir (kaçış hızındaysa işaret kırmızı olur); tıkladığınız noktaya cisim o hızla yerleştirilir. Alternatif: "📍 Ekleme yarıçapı" + "➕ Yörüngeye Ekle" rastgele açıyla aynı işi yapar; kara deliğin yarıçapı seçtiğiniz kütleden hesaplanır (r<sub>s</sub> = 2Gm/c²). "🔁 Odakla Değiştir" odaklanılan gezegeni seçili özelliklerde yeni cisimle değiştirir (aylar aktarılır).</p>
     <p><em>Fizik parametrelerini düzenleme:</em> Bir cisme odaklanınca fizik kartında ⚙ kaydırıcıları belirir: <em>kütle</em> (kuyu derinliği, çekim, saat oranı ve çarpışma eşiği canlı değişir — Plüton'u Jüpiter'den ağır yapabilirsiniz), <em>hız</em> (yörünge hızını değiştirmek yörüngeyi eliptikleştirir ya da kaçırtır; bu cisim artık bekçi korumasız serbest dinamiktedir) ve <em>boyut</em>. Güneş, sistemin çapası olduğu için düzenlenemez.</p>
@@ -261,6 +287,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=23"></script>
+<script src="js/main.js?v=26"></script>
 </body>
 </html>
