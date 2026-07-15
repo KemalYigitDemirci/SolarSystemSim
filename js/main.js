@@ -89,6 +89,8 @@
   function viewH() { return window.innerHeight || 720; }
 
   var scene = new THREE.Scene();
+  // uzak kafes duvarları sisle solar: derinlik algısı + görsel sadelik
+  scene.fog = new THREE.Fog(0x04060d, 5000, 20000);
   var camera = new THREE.PerspectiveCamera(55, viewW() / viewH(), 1, 120000);
   camera.position.set(3000, 1700, 3000);
 
@@ -143,7 +145,7 @@
       g.setAttribute("color", new THREE.BufferAttribute(col, 3));
       scene.add(new THREE.Points(g, new THREE.PointsMaterial({
         vertexColors: true, size: size, sizeAttenuation: false,
-        transparent: true, opacity: opacity, depthWrite: false
+        transparent: true, opacity: opacity, depthWrite: false, fog: false
       })));
     }
     layer(2200, 1.6, 0.95); // parlak yakın yıldızlar
@@ -236,7 +238,7 @@
     x.shadowColor = "rgba(0,0,0,0.9)"; x.shadowBlur = 8;
     x.fillStyle = color || "#cfe3ff";
     x.fillText(text, 128, 32);
-    var m = new THREE.SpriteMaterial({ map: ctex(c), transparent: true, depthWrite: false });
+    var m = new THREE.SpriteMaterial({ map: ctex(c), transparent: true, depthWrite: false, fog: false });
     var s = new THREE.Sprite(m);
     s.scale.set(w || 8, h || 2, 1);
     return s;
@@ -326,7 +328,7 @@
     x.fillStyle = grad; x.fillRect(0, 0, 128, 128);
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: ctex(c), transparent: true, opacity: opacity || 1,
-      blending: THREE.AdditiveBlending, depthWrite: false
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
     }));
     sp.scale.setScalar(scale);
     return sp;
@@ -910,7 +912,7 @@
 
   // Tüm yatay/dikey ızgaralar kaldırıldı: tek görselleştirme, sistemi
   // saran beyaz bükülme kafesidir (aşağıda).
-  var COL_LAT_DIM = new THREE.Color(0x55668f);
+  var COL_LAT_DIM = new THREE.Color(0x232d47);
   var COL_LAT_HOT = new THREE.Color(0xffffff);
   var _colLat = new THREE.Color();
 
@@ -919,7 +921,9 @@
   // beyaz tel küp. Çizgiler her kütleye doğru içe çöker — Güneş merkezde
   // derin bir çöküş, gezegenler yol boyunca gezici çukurlar bırakır.
   // Kütleçekim dalgaları da kafes üzerinde dikey salınım olarak yayılır.
-  var CAGE_N = 14, CAGE_SEG = 24, CAGE_HALF = 3500;
+  // Okunabilirlik: daha seyrek çizgi + düşük saydamlık; düz uzay neredeyse
+  // görünmez, yalnız BÜKÜLEN bölgeler parlar (aşağıdaki renk rampası).
+  var CAGE_N = 10, CAGE_SEG = 20, CAGE_HALF = 3500;
   var warpCage = (function () {
     var pts = [];
     function line(fn) {
@@ -948,7 +952,7 @@
     var colsL = new Float32Array(n * 3);
     geo.setAttribute("color", new THREE.BufferAttribute(colsL, 3));
     var lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.8,
+      vertexColors: true, transparent: true, opacity: 0.55,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
     lines.frustumCulled = false;
@@ -997,8 +1001,9 @@
       arr[i * 3] = wx + ox;
       arr[i * 3 + 1] = wy + oy + wave;
       arr[i * 3 + 2] = wz + oz;
-      // beyaz kafes: çökme arttıkça parlaklık artar (referans görünüm)
-      var tl = 0.3 + 0.7 * Math.min(1, (mag + Math.abs(wave) * 3) / 600);
+      // beyaz kafes: düz uzay soluk kalır, bükülen bölgeler parlar —
+      // göz yalnızca eğriliği görür (okunabilirlik)
+      var tl = 0.05 + 0.95 * Math.pow(Math.min(1, (mag + Math.abs(wave) * 3) / 700), 0.7);
       _colLat.copy(COL_LAT_DIM).lerp(COL_LAT_HOT, tl);
       cols[i * 3] = _colLat.r; cols[i * 3 + 1] = _colLat.g; cols[i * 3 + 2] = _colLat.b;
     }
