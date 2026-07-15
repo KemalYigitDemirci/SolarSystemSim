@@ -96,6 +96,17 @@
 
   #info { font-size: 12px; line-height: 1.7; }
 
+  /* Orta-üst araç çubuğu: oluştur, atışlar, duraklat, zaman hızı */
+  #toolbar {
+    top: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    animation: none;
+  }
+  #toolbar button { padding: 6px 12px; font-size: 15px; }
+  #toolbar button.active { border-color: #e07a3f; background: #4a2f16; box-shadow: 0 0 8px rgba(224,122,63,0.4); }
+  #toolbar .tbSep { width: 1px; height: 24px; background: rgba(90, 140, 220, 0.35); }
+  #tsView { min-width: 46px; text-align: center; color: #8fc4ff; font-size: 13px; font-variant-numeric: tabular-nums; }
+
   /* Cisim Oluştur paneli: yalnızca istenince açılır, ana panelin sağında */
   #creator {
     top: 14px; left: 292px; width: 280px;
@@ -130,7 +141,7 @@
   #fcEdit { margin-top: 6px; border-top: 1px solid rgba(90,140,220,0.25); padding-top: 4px; }
   #fcEdit .row { margin: 3px 0; }
   #fcEdit .val { width: 52px; }
-  button.danger { background: #6e1a1a; border-color: #c24444; margin-top: 8px; width: 100%; }
+  button.danger { background: #6e1a1a; border-color: #c24444; }
   button.danger:hover { background: #8f2424; }
   #info b { color: #8fc4ff; }
 
@@ -161,10 +172,10 @@
   <h1>Güneş Sistemi Uzay-Zaman Simülasyonu</h1>
   <div class="sub">Genel Görelilik — Güneş'ten Kuiper Kuşağı'na</div>
 
-  <div class="row"><label>Zaman hızı</label><input type="range" id="timeScale" min="0" max="8" step="0.1" value="1"><span class="val" id="timeScaleV">1.0</span></div>
+  <div class="row"><label>Zaman hızı</label><input type="range" id="timeScale" min="0" max="64" step="0.5" value="1"><span class="val" id="timeScaleV">1.0×</span></div>
   <div class="row"><label>Bükülme şiddeti</label><input type="range" id="warp" min="0" max="3" step="0.05" value="1"><span class="val" id="warpV">1.0</span></div>
   <div class="row"><label>Kütle abartması<br><small style="color:#7f96b8">(Ay / uydular)</small></label><input type="range" id="massEx" min="0" max="8" step="0.1" value="3"><span class="val" id="massExV">3.0</span></div>
-  <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="15" max="70" step="1" value="40"><span class="val" id="meteorSpeedV">40</span></div>
+  <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="4" max="24" step="0.5" value="12"><span class="val" id="meteorSpeedV">12</span></div>
   <div class="row"><label>Meteor kütlesi</label><input type="range" id="meteorMass" min="1" max="60" step="1" value="15"><span class="val" id="meteorMassV">15</span></div>
 
   <div class="checks">
@@ -175,20 +186,24 @@
   </div>
 
   <div class="row"><label>🎥 Odak</label><select id="focusSel"></select></div>
-  <div class="row"><label>🎯 Meteor hedefi</label><select id="targetSel"></select></div>
   <div class="btns">
-    <button id="creatorToggle">🧪 Cisim Oluştur…</button>
+    <button id="resetCam">🎥 Kamera</button>
+    <button id="resetSats">🛰 Uydular</button>
     <button id="resetSim">🔄 Sıfırla</button>
   </div>
-
-  <div class="btns">
-    <button id="spawnMeteor" class="primary">☄ Meteor Gönder</button>
-    <button id="spawnLight" class="light">💡 Işık Demeti</button>
-    <button id="pauseBtn">⏸ Duraklat</button>
-    <button id="resetCam">🎥 Kamera</button>
-    <button id="resetSats">🛰 Uyduları Sıfırla</button>
-  </div>
   <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın — kamera onu izler.</div>
+</div>
+
+<div id="toolbar" class="panel">
+  <button id="creatorToggle" title="Cisim Oluştur paneli">➕</button>
+  <button id="tbMeteor" title="Fare ile meteor at (cisme ya da boşluğa)">☄</button>
+  <button id="tbLight" title="Fare ile ışık demeti gönder">💡</button>
+  <span class="tbSep"></span>
+  <button id="pauseBtn" title="Duraklat / Devam">⏸</button>
+  <span class="tbSep"></span>
+  <button id="tbSlower" title="Zamanı yavaşlat">−</button>
+  <span id="tsView">1×</span>
+  <button id="tbFaster" title="Zamanı hızlandır">+</button>
 </div>
 
 <div id="creator" class="panel">
@@ -205,9 +220,9 @@
     </select>
   </div>
   <div class="row"><label>⚙ Kütle</label><input type="range" id="newMass" min="1" max="20000" step="1" value="60"><span class="val" id="newMassV">60</span></div>
-  <div class="row"><label>⚙ Boyut</label><input type="range" id="newSize" min="0.1" max="8" step="0.05" value="1.6"><span class="val" id="newSizeV">1.60</span></div>
+  <div class="row"><label>⚙ Boyut</label><input type="range" id="newSize" min="0.5" max="30" step="0.1" value="4.8"><span class="val" id="newSizeV">4.80</span></div>
   <div class="row"><label>⚙ Hız (dairesel %)</label><input type="range" id="newSpeedPct" min="30" max="150" step="1" value="100"><span class="val" id="newSpeedPctV">100</span></div>
-  <div class="row"><label>📍 Ekleme yarıçapı</label><input type="range" id="addRadius" min="25" max="300" step="1" value="90"><span class="val" id="addRadiusV">90</span></div>
+  <div class="row"><label>📍 Ekleme yarıçapı</label><input type="range" id="addRadius" min="250" max="3400" step="10" value="900"><span class="val" id="addRadiusV">900</span></div>
   <div class="row"><label>🖱 Fare modu</label>
     <div class="seg">
       <button id="aimNone" class="active">Kapalı</button>
@@ -217,7 +232,6 @@
   </div>
   <div class="btns">
     <button id="addOrbit">➕ Yörüngeye Ekle</button>
-    <button id="swapBody">🔁 Odakla Değiştir</button>
   </div>
   <div class="hint">🎯 = tıklanan yöne fırlat · 📍 = tıklanan noktaya koy (öngörülen yörünge canlı çizilir; kaçış hızında işaret kırmızı olur)</div>
 </div>
@@ -237,10 +251,13 @@
   </div>
   <div id="fcEdit">
     <div class="row"><label>⚙ Kütle</label><input type="range" id="fcMassEdit" min="10" max="30000" step="10"><span class="val" id="fcMassEditV"></span></div>
-    <div class="row" id="fcSpeedRow"><label>⚙ Hız</label><input type="range" id="fcSpeedEdit" min="0" max="120" step="0.5"><span class="val" id="fcSpeedEditV"></span></div>
-    <div class="row"><label>⚙ Boyut</label><input type="range" id="fcSizeEdit" min="0.1" max="8" step="0.05"><span class="val" id="fcSizeEditV"></span></div>
+    <div class="row" id="fcSpeedRow"><label>⚙ Hız</label><input type="range" id="fcSpeedEdit" min="0" max="40" step="0.2"><span class="val" id="fcSpeedEditV"></span></div>
+    <div class="row"><label>⚙ Boyut</label><input type="range" id="fcSizeEdit" min="0.5" max="30" step="0.1"><span class="val" id="fcSizeEditV"></span></div>
   </div>
-  <button id="fcDrop" class="danger">🔥 Güneş'e Düşür</button>
+  <div class="btns" style="margin-top:8px">
+    <button id="swapBody">🔁 Seçili Türle Değiştir</button>
+    <button id="fcDrop" class="danger">🔥 Güneş'e Düşür</button>
+  </div>
 </div>
 
 <div id="leftBottom">
@@ -270,7 +287,7 @@
     <p><em>Etkileşimli kuşaklar:</em> Asteroit ve Kuiper kuşağındaki 7400 parçacık artık gerçek test parçacığıdır: Güneş'in ve tüm gezegen/yıldız/kara deliklerin çekimini hisseder, çarparsa yutulur. Kuşağın içine bir kara delik yerleştirin — etrafında boşluk açar ve parçacık akıntıları oluşturur (kütlesizdirler: kimseyi çekmezler).</p>
     <p><em>Hedefe atış:</em> 🎯 modunda tıkladığınız şey bir <em>cisimse</em> meteor/ışın öngörülü atışla ona gönderilir; boş ekliptik noktasıysa tam o noktaya nişan alınır.</p>
     <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
-    <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. "Meteor hedefi" menüsüyle meteoru istediğiniz gezegene yönlendirebilirsiniz.</p>
+    <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. Karttaki "🔁 Seçili Türle Değiştir" düğmesi odaklanılan cismi — <em>Güneş dahil</em> — oluşturma panelinde seçili tür ve özelliklerle değiştirir: Güneş değiştirilirse merkezi kütle kalkar ve tüm sistem yeni cismin çekimine göre savrulur.</p>
     <p><em>Tam fizik (sandbox):</em> Hiçbir yapay kısıt yok — Güneş, tüm gezegenler, eklenen her cisim ve meteorlar <em>her an birbirini tam kuvvetle çeker</em> (simetrik hız-Verlet N-cisim). Bunu mümkün kılan şey kütle oranlarının gerçekçiye çekilmesidir: Jüpiter/Güneş artık ~%0.5 (gerçekte %0.1; eski abartılı %20 oranında sistem kendini dağıtıyordu). Görsel kuyu derinlikleri hâlâ kasıtlı abartılıdır — dinamik ile görselleştirme ayrıdır. Gezegenler çarpışıp parçalanabilir, kara delikler yutabilir; kaos hâkim olursa "🔄 Sıfırla".</p>
     <p><em>Cisim oluşturma paneli:</em> "🧪 Cisim Oluştur…" düğmesi ayrı bir panel açar (işiniz bitince ✕ ile kapanır): tür, kütle, boyut, hız yüzdesi ve ekleme yarıçapını seçin; 🎯 tıklanan yöne fırlatır, 📍 tıklanan noktaya öngörülen yörüngeyi çizerek yerleştirir.</p>
     <p><em>3B uzay-zaman:</em> Kumaş artık üç katmandır — ana düzlemin 90 birim üstünde ve altında iki katman daha aynı potansiyelle bükülür; yandan bakınca kuyuların hacimsel olduğu görülür. Kafes çizgileri de büküldükleri yerde camgöbeği parlar. "3B kafes" anahtarı katmanları ve kafesi birlikte yönetir.</p>
@@ -296,6 +313,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=27"></script>
+<script src="js/main.js?v=28"></script>
 </body>
 </html>
