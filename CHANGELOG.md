@@ -1,5 +1,21 @@
 # Sürüm Geçmişi
 
+## v12 — 10× ölçek, Güneş değiştirme, araç çubuğu (2026-07-11)
+
+- **Güneş dahil her cisim değiştirilebilir:** "Seçili Türle Değiştir"
+  fizik kartına taşındı; Güneş değiştirilince merkezi kütle kalkar ve
+  sistem yeni cismin çekimine göre savrulur (test: GÜNEŞ → Gargantua).
+- **Orta-üst araç çubuğu:** ➕ oluşturma paneli, ☄/💡 fare atışları,
+  ⏸/▶, −/+ zaman (64×'e kadar). Sol paneldeki hedef menüsü ve atış
+  düğmeleri kaldırıldı — atışlar tamamen fareyle (cisme öngörülü,
+  boşluğa tam nişan).
+- **Dikey ızgaralar:** z=0 ve x=0 düzlemlerinde bükülen iki dikey kafes —
+  uzay-zamanın 3B eğriliği yandan da görünür.
+- **10× ölçek:** kendine-benzer Kepler ölçeklemesi (mesafe ×10, yarıçap
+  ×3, hızlar ÷√10, C=63) — SI çapası aynen korundu (Dünya 29.8 km/s).
+- **Yeni cisimler:** Ceres, Haumea, Makemake, Eris (44° eğik!) +
+  Triton (retrograd) ve Charon.
+
 ## v11 — SI birimleri, etkileşimli kuşaklar, hedefe atış (2026-07-10)
 
 - **SI birim sistemi:** çapa Dünya (30 sim-kütle = 5.97×10²⁴ kg, 58 birim
