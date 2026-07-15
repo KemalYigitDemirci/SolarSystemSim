@@ -1,5 +1,15 @@
 # Sürüm Geçmişi
 
+## v13 — Bükülme kafesi ve değiştirme penceresi (2026-07-11)
+
+- **Bükülme kafesi:** odaklanılan cismi saran yoğun tel küp — çizgiler
+  kütleye doğru içe çöker, çöktükçe camgöbeği parlar (referans "uzay-zaman
+  kutusu" görünümü). Kafes odakla taşınır ve cisme göre boyutlanır; eski
+  seyrek global kafesin yerini aldı.
+- **Değiştirme penceresi:** "Seçili Türle Değiştir" artık tür + isim +
+  kütle + boyut soran bir iletişim kutusu açar (SI varsayılanlarıyla);
+  Esc önce pencereyi kapatır. Test: Mars → "Nova" (yıldız, m=5000).
+
 ## v12 — 10× ölçek, Güneş değiştirme, araç çubuğu (2026-07-11)
 
 - **Güneş dahil her cisim değiştirilebilir:** "Seçili Türle Değiştir"
