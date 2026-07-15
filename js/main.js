@@ -956,43 +956,78 @@
   var COL_LAT_HOT = new THREE.Color(0x55d8ff);
   var _colLat = new THREE.Color();
 
-  // ---------- 3B kafes ----------
-  var lattice = (function () {
+  // ---------- Bükülme kafesi ----------
+  // Referans görünüm: odaklanılan cismin çevresini saran YOĞUN tel küp;
+  // çizgiler kütleye doğru içe çöker — uzay-zamanın 3B "kutu" görseli.
+  // Kafes odak değiştikçe o cisimle birlikte taşınır ve boyutlanır.
+  var CAGE_N = 8, CAGE_SEG = 22;
+  var warpCage = (function () {
     var pts = [];
-    var LX = 3000, LY = 1100, LZ = 3000, STEP = 750, SUB = 150;
-    function addPolyline(fn, from, to) {
-      for (var s = from; s < to - 1e-6; s += SUB) {
-        pts.push(fn(s), fn(s + SUB));
+    function line(fn) {
+      for (var s = 0; s < CAGE_SEG; s++) {
+        pts.push(fn(s / CAGE_SEG * 2 - 1), fn((s + 1) / CAGE_SEG * 2 - 1));
       }
     }
-    var y, z, x;
-    for (y = -LY; y <= LY; y += LY)
-      for (z = -LZ; z <= LZ; z += STEP)
-        (function (yy, zz) { addPolyline(function (s) { return [s, yy, zz]; }, -LX, LX); })(y, z);
-    for (y = -LY; y <= LY; y += LY)
-      for (x = -LX; x <= LX; x += STEP)
-        (function (yy, xx) { addPolyline(function (s) { return [xx, yy, s]; }, -LZ, LZ); })(y, x);
-    for (x = -LX; x <= LX; x += STEP)
-      for (z = -LZ; z <= LZ; z += STEP)
-        (function (xx, zz) { addPolyline(function (s) { return [xx, s, zz]; }, -LY, LY); })(x, z);
-
+    for (var a = 0; a <= CAGE_N; a++) {
+      for (var b = 0; b <= CAGE_N; b++) {
+        (function (u, v) {
+          line(function (t) { return [t, u, v]; });
+          line(function (t) { return [u, t, v]; });
+          line(function (t) { return [u, v, t]; });
+        })(a / CAGE_N * 2 - 1, b / CAGE_N * 2 - 1);
+      }
+    }
     var n = pts.length;
     var base = new Float32Array(n * 3);
     for (var i = 0; i < n; i++) {
       base[i * 3] = pts[i][0]; base[i * 3 + 1] = pts[i][1]; base[i * 3 + 2] = pts[i][2];
     }
     var geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(base.slice(), 3));
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     var colsL = new Float32Array(n * 3);
     geo.setAttribute("color", new THREE.BufferAttribute(colsL, 3));
     var lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.4,
+      vertexColors: true, transparent: true, opacity: 0.85,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
     lines.frustumCulled = false;
     scene.add(lines);
     return { base: base, geo: geo, lines: lines, count: n, cols: colsL };
   })();
+
+  function updateWarpCage(sources) {
+    var cb = focusBody || (centralOn ? sunBody : planets[0]);
+    if (!cb) { warpCage.lines.visible = false; return; }
+    var center = cb.pos;
+    var half = Math.max((cb.R || 10) * 6, 90);
+    var cap = half * 0.3; // çizgiler kesişmesin diye çökme sınırı
+    var pull = 2600;
+    var arr = warpCage.geo.attributes.position.array;
+    var cols = warpCage.cols;
+    for (var i = 0; i < warpCage.count; i++) {
+      var wx = center.x + warpCage.base[i * 3] * half;
+      var wy = center.y + warpCage.base[i * 3 + 1] * half;
+      var wz = center.z + warpCage.base[i * 3 + 2] * half;
+      var ox = 0, oy = 0, oz = 0;
+      for (var s = 0; s < sources.length; s++) {
+        var src = sources[s];
+        var dx = src.x - wx, dy = src.y - wy, dz = src.z - wz;
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > src.latR2 * 4) continue;
+        d2 += src.soft2 + 40;
+        var f = pull * src.m / (d2 * Math.sqrt(d2));
+        ox += dx * f; oy += dy * f; oz += dz * f;
+      }
+      var mag = Math.sqrt(ox * ox + oy * oy + oz * oz);
+      if (mag > cap) { var k = cap / mag; ox *= k; oy *= k; oz *= k; mag = cap; }
+      arr[i * 3] = wx + ox; arr[i * 3 + 1] = wy + oy; arr[i * 3 + 2] = wz + oz;
+      // temel parlaklık + çökme arttıkça camgöbeği ışıma (referans görünüm)
+      _colLat.copy(COL_LAT_DIM).lerp(COL_LAT_HOT, 0.35 + 0.65 * Math.min(1, mag / cap));
+      cols[i * 3] = _colLat.r; cols[i * 3 + 1] = _colLat.g; cols[i * 3 + 2] = _colLat.b;
+    }
+    warpCage.geo.attributes.position.needsUpdate = true;
+    warpCage.geo.attributes.color.needsUpdate = true;
+  }
 
   // ---------- Dikey uzay-zaman ızgaraları (Y ekseni) ----------
   // İki dikey düzlem (z=0'da XY, x=0'da ZY): köşeler kütlelere doğru
@@ -1853,40 +1888,6 @@
     }
   }
 
-  function updateLattice(sources) {
-    var pos = lattice.geo.attributes.position.array;
-    var base = lattice.base;
-    var pull = 450; // 3B bükülme belirginliği (10× ölçekte)
-    for (var i = 0; i < lattice.count; i++) {
-      var bx = base[i * 3], by = base[i * 3 + 1], bz = base[i * 3 + 2];
-      var ox = 0, oy = 0, oz = 0;
-      for (var s = 0; s < sources.length; s++) {
-        var src = sources[s];
-        var dx = src.x - bx, dy = src.y - by, dz = src.z - bz;
-        var d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > src.latR2) continue;
-        d2 += src.soft2 + 150;
-        var f = pull * src.m / d2 / Math.sqrt(d2);
-        ox += dx * f; oy += dy * f; oz += dz * f;
-      }
-      var mag2 = ox * ox + oy * oy + oz * oz;
-      if (mag2 > 10000) {
-        var k = 100 / Math.sqrt(mag2);
-        ox *= k; oy *= k; oz *= k;
-        mag2 = 10000;
-      }
-      pos[i * 3] = bx + ox; pos[i * 3 + 1] = by + oy; pos[i * 3 + 2] = bz + oz;
-      // gerilme rengi: bükülen bölgeler camgöbeği parlar
-      var tl = Math.min(1, Math.sqrt(mag2) / 50);
-      _colLat.copy(COL_LAT_DIM).lerp(COL_LAT_HOT, tl);
-      lattice.cols[i * 3] = _colLat.r;
-      lattice.cols[i * 3 + 1] = _colLat.g;
-      lattice.cols[i * 3 + 2] = _colLat.b;
-    }
-    lattice.geo.attributes.position.needsUpdate = true;
-    lattice.geo.attributes.color.needsUpdate = true;
-  }
-
   // ---------- Odak / takip sistemi ----------
   // Kamera seçilen cismi izler: hedef her karede cismin konumuna,
   // kamera da cismin yer değiştirmesi kadar kaydırılır — böylece
@@ -2317,11 +2318,11 @@
     }
   });
 
-  // Odaktaki cismi seçili türle değiştirme (konum + hız korunur).
-  // GÜNEŞ DAHİL: merkez yıldız da değiştirilebilir — merkezi kütle kalkar,
-  // yerine konan cisim N-cisim dinamiğine katılır (sistem serbest kalır!).
-  $("swapBody").addEventListener("click", function () {
-    var old = focusBody;
+  // Odaktaki cismi değiştirme (konum + hız korunur). GÜNEŞ DAHİL:
+  // merkez yıldız da değiştirilebilir — merkezi kütle kalkar, yerine
+  // konan cisim N-cisim dinamiğine katılır. Düğme bir iletişim kutusu
+  // açar: tür, isim, kütle ve boyut orada seçilir.
+  function executeSwap(old) {
     var type = $("throwType").value;
     if (type === "isik") { setEvent("💡 Bir cisim ışıkla değiştirilemez!"); return; }
     if (old === sunBody && centralOn) {
@@ -2355,7 +2356,60 @@
     removeBody(old);
     setFocus(nb, false);
     setEvent("🔁 " + oldName + " → " + nb.name + " (aylar yeni cisme bağlandı)");
+  }
+
+  // Değiştirme iletişim kutusu: hangi cisim, hangi özelliklerle?
+  var swapTarget = null;
+  function openSwapModal() {
+    var b = focusBody;
+    if (!b || (planets.indexOf(b) < 0 && !(b === sunBody && centralOn))) {
+      setEvent("🔁 Önce değiştirilecek bir cisme odaklanın");
+      return;
+    }
+    if (b === earth) {
+      setEvent("🔁 Dünya değiştirilemez — referans çerçevesi");
+      return;
+    }
+    swapTarget = b;
+    $("swapTitle").textContent = b.name + " yerine ne koyalım?";
+    applySwapDefaults();
+    $("swapModal").classList.add("open");
+  }
+  function applySwapDefaults() {
+    var d = typeDefaults[$("swapType").value];
+    if (!d) return;
+    $("swapMass").value = d.m;
+    $("swapMassV").textContent = fmtMass(d.m);
+    $("swapSize").value = d.R;
+    $("swapSizeV").textContent = fmtLen(d.R);
+  }
+  $("swapBody").addEventListener("click", openSwapModal);
+  $("swapType").addEventListener("change", applySwapDefaults);
+  $("swapMass").addEventListener("input", function () {
+    $("swapMassV").textContent = fmtMass(parseFloat(this.value));
   });
+  $("swapSize").addEventListener("input", function () {
+    $("swapSizeV").textContent = fmtLen(parseFloat(this.value));
+  });
+  $("swapCancel").addEventListener("click", function () {
+    $("swapModal").classList.remove("open");
+    swapTarget = null;
+  });
+  $("swapConfirm").addEventListener("click", function () {
+    $("swapModal").classList.remove("open");
+    if (!swapTarget) return;
+    // seçilen özellikleri oluşturucu durumuna aktar ve değiştir
+    settings.newMass = parseFloat($("swapMass").value);
+    settings.newSize = parseFloat($("swapSize").value);
+    var t = $("swapType").value;
+    $("throwType").value = t;
+    if (t === "meteor") settings.meteorMass = Math.min(60, settings.newMass);
+    $("newName").value = $("swapName").value;
+    $("swapName").value = "";
+    executeSwap(swapTarget);
+    swapTarget = null;
+  });
+
   $("pauseBtn").addEventListener("click", function () {
     settings.paused = !settings.paused;
     this.textContent = settings.paused ? "▶" : "⏸";
@@ -2406,7 +2460,15 @@
   window.addEventListener("keydown", function (e) {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
     if (e.code === "Space") { e.preventDefault(); $("pauseBtn").click(); }
-    else if (e.key === "Escape") { setFocus(null); setAimMode("none"); }
+    else if (e.key === "Escape") {
+      if ($("swapModal").classList.contains("open")) {
+        $("swapModal").classList.remove("open");
+        swapTarget = null;
+      } else {
+        setFocus(null);
+        setAimMode("none");
+      }
+    }
     else if (e.key === "m" || e.key === "M") spawnMeteor();
     else if (e.key === "l" || e.key === "L") spawnLightBeam();
     else if (e.key === "r" || e.key === "R") $("resetCam").click();
@@ -2482,7 +2544,7 @@
       var sources = collectWarpSources();
       if (settings.showGrid) updateGrid(sources);
       if (settings.showLattice) {
-        updateLattice(sources);
+        updateWarpCage(sources);
         updateVerticalSheets(sources);
       }
       staticDirty = false;
@@ -2494,7 +2556,7 @@
         : (settings.showGrid && settings.showLattice); // yan katmanlar 3B görünümün parçası
       if (gsh.fill) gsh.fill.visible = settings.showGrid;
     }
-    lattice.lines.visible = settings.showLattice;
+    warpCage.lines.visible = settings.showLattice;
     for (var vsi = 0; vsi < vertSheets.length; vsi++) {
       vertSheets[vsi].mesh.visible = settings.showLattice;
     }

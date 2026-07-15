@@ -123,6 +123,20 @@
   }
   #creator h2 button { padding: 2px 9px; font-size: 12px; }
 
+  /* Değiştirme iletişim kutusu: cisim + özellik seçimi */
+  #swapModal {
+    position: fixed; inset: 0; display: none; z-index: 60;
+    background: rgba(2, 5, 12, 0.6);
+    align-items: center; justify-content: center;
+  }
+  #swapModal.open { display: flex; }
+  #swapModal .box {
+    position: static; width: 330px;
+    animation: panelIn .25s cubic-bezier(.2,.8,.3,1) both;
+  }
+  #swapModal h2 { font-size: 14px; color: #8fc4ff; margin-bottom: 8px; }
+  #swapModal .val { width: 80px; }
+
   /* Fizik kartı: ekranın orta-altında, iki sütunlu, kimseyle çakışmaz */
   #focusCard {
     position: absolute; left: 50%; bottom: 14px;
@@ -236,6 +250,28 @@
   <div class="hint">🎯 = tıklanan yöne fırlat · 📍 = tıklanan noktaya koy (öngörülen yörünge canlı çizilir; kaçış hızında işaret kırmızı olur)</div>
 </div>
 
+<div id="swapModal">
+  <div class="box panel">
+    <h2 id="swapTitle">Yerine ne koyalım?</h2>
+    <div class="row"><label>Tür</label>
+      <select id="swapType">
+        <option value="gezegen" selected>🪐 Gezegen</option>
+        <option value="uydu">🌑 Küçük cisim</option>
+        <option value="yildiz">⭐ Yıldız</option>
+        <option value="karadelik">⚫ Kara delik</option>
+        <option value="meteor">☄ Meteor</option>
+      </select>
+    </div>
+    <div class="row"><label>İsim</label><input type="text" id="swapName" maxlength="20" placeholder="(otomatik)"></div>
+    <div class="row"><label>Kütle</label><input type="range" id="swapMass" min="1" max="20000" step="1"><span class="val" id="swapMassV"></span></div>
+    <div class="row"><label>Boyut</label><input type="range" id="swapSize" min="0.5" max="30" step="0.1"><span class="val" id="swapSizeV"></span></div>
+    <div class="btns">
+      <button id="swapConfirm" class="primary">🔁 Değiştir</button>
+      <button id="swapCancel">Vazgeç</button>
+    </div>
+  </div>
+</div>
+
 <div id="focusCard" class="panel">
   <b id="fcName"></b>
   <div class="fcGrid">
@@ -290,7 +326,7 @@
     <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. Karttaki "🔁 Seçili Türle Değiştir" düğmesi odaklanılan cismi — <em>Güneş dahil</em> — oluşturma panelinde seçili tür ve özelliklerle değiştirir: Güneş değiştirilirse merkezi kütle kalkar ve tüm sistem yeni cismin çekimine göre savrulur.</p>
     <p><em>Tam fizik (sandbox):</em> Hiçbir yapay kısıt yok — Güneş, tüm gezegenler, eklenen her cisim ve meteorlar <em>her an birbirini tam kuvvetle çeker</em> (simetrik hız-Verlet N-cisim). Bunu mümkün kılan şey kütle oranlarının gerçekçiye çekilmesidir: Jüpiter/Güneş artık ~%0.5 (gerçekte %0.1; eski abartılı %20 oranında sistem kendini dağıtıyordu). Görsel kuyu derinlikleri hâlâ kasıtlı abartılıdır — dinamik ile görselleştirme ayrıdır. Gezegenler çarpışıp parçalanabilir, kara delikler yutabilir; kaos hâkim olursa "🔄 Sıfırla".</p>
     <p><em>Cisim oluşturma paneli:</em> "🧪 Cisim Oluştur…" düğmesi ayrı bir panel açar (işiniz bitince ✕ ile kapanır): tür, kütle, boyut, hız yüzdesi ve ekleme yarıçapını seçin; 🎯 tıklanan yöne fırlatır, 📍 tıklanan noktaya öngörülen yörüngeyi çizerek yerleştirir.</p>
-    <p><em>3B uzay-zaman:</em> Kumaş artık üç katmandır — ana düzlemin 90 birim üstünde ve altında iki katman daha aynı potansiyelle bükülür; yandan bakınca kuyuların hacimsel olduğu görülür. Kafes çizgileri de büküldükleri yerde camgöbeği parlar. "3B kafes" anahtarı katmanları ve kafesi birlikte yönetir.</p>
+    <p><em>3B uzay-zaman:</em> "3B bükülme" anahtarı üç görseli birlikte yönetir: (1) <em>bükülme kafesi</em> — odaklanılan cismin çevresini saran yoğun tel küp; çizgiler kütleye doğru içe çöker ve çöktükçe camgöbeği parlar (odak değişince kafes o cisme taşınır ve boyutlanır), (2) ana kumaşın üstünde/altında bükülen yatay katmanlar, (3) z=0 ve x=0 düzlemlerindeki dikey ızgaralar. Bir gezegene odaklanıp kafesin onunla birlikte yol alışını izleyin.</p>
     <p><em>Fare ile fırlatma:</em> "🧪 Cisim türü" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), "🎯 Nişan"ı açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
     <p><em>Cisim yerleştirme:</em> Önce özellikleri seçin — "🧪 Cisim türü" (tür değişince varsayılan kütle/boyut yüklenir), "⚙ Yeni kütle / boyut" ve "⚙ Hız" (dairesel hızın yüzdesi: %100 çember, altı elips-içeri, üstü elips-dışarı, çok yüksekse kaçış). Sonra <em>📍 fare modunu</em> açın: imleç ekliptik düzlemde gezerken <em>öngörülen yörünge</em> canlı çizilir (kaçış hızındaysa işaret kırmızı olur); tıkladığınız noktaya cisim o hızla yerleştirilir. Alternatif: "📍 Ekleme yarıçapı" + "➕ Yörüngeye Ekle" rastgele açıyla aynı işi yapar; kara deliğin yarıçapı seçtiğiniz kütleden hesaplanır (r<sub>s</sub> = 2Gm/c²). "🔁 Odakla Değiştir" odaklanılan gezegeni seçili özelliklerde yeni cisimle değiştirir (aylar aktarılır).</p>
     <p><em>Fizik parametrelerini düzenleme:</em> Bir cisme odaklanınca fizik kartında ⚙ kaydırıcıları belirir: <em>kütle</em> (kuyu derinliği, çekim, saat oranı ve çarpışma eşiği canlı değişir — Plüton'u Jüpiter'den ağır yapabilirsiniz), <em>hız</em> (yörünge hızını değiştirmek yörüngeyi eliptikleştirir ya da kaçırtır; bu cisim artık bekçi korumasız serbest dinamiktedir) ve <em>boyut</em>. Güneş, sistemin çapası olduğu için düzenlenemez.</p>
@@ -313,6 +349,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=28"></script>
+<script src="js/main.js?v=29"></script>
 </body>
 </html>
