@@ -193,8 +193,7 @@
   <div class="row"><label>Meteor kütlesi</label><input type="range" id="meteorMass" min="1" max="60" step="1" value="15"><span class="val" id="meteorMassV">15</span></div>
 
   <div class="checks">
-    <label><input type="checkbox" id="showGrid" checked> Izgara (kumaş)</label>
-    <label><input type="checkbox" id="showLattice" checked> 3B bükülme</label>
+    <label><input type="checkbox" id="showLattice" checked> Uzay-zaman kafesi</label>
     <label><input type="checkbox" id="showTrails" checked> Yörünge izleri</label>
     <label><input type="checkbox" id="showLabels" checked> Etiketler</label>
   </div>
@@ -310,12 +309,11 @@
 <div id="help" class="panel">
   <h2>Bu simülasyon ne gösteriyor?</h2>
   <div class="body">
-    <p><em>Izgara (uzay-zaman kumaşı):</em> Genel Görelilik'e göre kütle, uzay-zamanı büker. Izgaradaki çukurlar her cismin kütleçekim potansiyelini (Φ = −GM/r) temsil eden bir <em>gömme diyagramıdır</em>: Güneş dev bir kuyu, gezegenler kendi küçük çukurlarını onun yamacında taşır.</p>
-    <p><em>3B kafes:</em> Bükülme yalnızca bir düzlemde değildir — uzayın kendisi her yönde kütlelere doğru büzülür. Kafes çizgilerinin çekilmesi bunu üç boyutta gösterir.</p>
+    <p><em>Uzay-zaman kafesi:</em> Genel Görelilik'e göre kütle, uzay-zamanı üç boyutta büker. Tüm sistemi (Kuiper Kuşağı ve Eris dahil) saran beyaz tel kafesin çizgileri her kütleye doğru içe çöker: Güneş merkezde derin bir çöküş yaratır, gezegenler yörüngeleri boyunca gezici çukurlar taşır, çöken çizgiler beyaz parlar. Kütleçekim dalgaları da kafes üzerinde ışık hızında yayılan dikey dalgalanmalar olarak görünür.</p>
     <p><em>Merkür'ün enberi devinimi:</em> Merkür eliptik yörüngede sayısal olarak izlenir ve ivmesine GR'nin 1PN düzeltmesi eklenmiştir: yörüngenin Güneş'e en yakın noktası (enberi) her turda biraz kayar ve pembe iz bir <em>rozet deseni</em> çizer. Newton kuramının açıklayamadığı bu kayma (gerçekte yüzyılda 43 yay-saniyesi) GR'nin ilk büyük zaferiydi. Kayma miktarı sol alttaki panelde ölçülür; görülebilirlik için abartılmıştır.</p>
     <p><em>Meteor:</em> Rastgele bir hedefe (Güneş ya da bir gezegen) öngörülü atışla meteor fırlatılır. Yörüngesi bükülmüş uzay-zamanda sapar: çarpabilir, yakalanabilir ya da sapan etkisiyle savrulabilir — Jüpiter'in derin kuyusu güçlü savurmalar için idealdir. Ağır meteorlar Dünya çevresindeki <em>uyduların yörüngesini fiilen saptırır</em>; "Uyduları Sıfırla" bozulan takımyıldızı geri getirir.</p>
     <p><em>Işık bükülmesi:</em> "Işık Demeti", Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
-    <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda ızgarada yayılan halkalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
+    <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda kafes üzerinde ışık hızında yayılan dikey dalgalanmalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
     <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
     <p><em>Doğal uydular:</em> Dünya'nın Ay'ının yanında Jüpiter'in dört Galilei uydusu (İo, Europa, Ganymede, Callisto) ve Satürn'ün Titan ile Enceladus'u kendi Kepler yörüngelerinde dolanır. Görmek için gezegene odaklanıp yakınlaşın — her uydu odak menüsünden de seçilebilir ve fizik kartında ebeveynine göre yörüngesi gösterilir.</p>
     <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin ~1.2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Dünya, referans çerçevesi olduğu için korunur.</p>
@@ -326,8 +324,7 @@
     <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. Karttaki "🔁 Seçili Türle Değiştir" düğmesi odaklanılan cismi — <em>Güneş dahil</em> — oluşturma panelinde seçili tür ve özelliklerle değiştirir: Güneş değiştirilirse merkezi kütle kalkar ve tüm sistem yeni cismin çekimine göre savrulur.</p>
     <p><em>Tam fizik (sandbox):</em> Hiçbir yapay kısıt yok — Güneş, tüm gezegenler, eklenen her cisim ve meteorlar <em>her an birbirini tam kuvvetle çeker</em> (simetrik hız-Verlet N-cisim). Bunu mümkün kılan şey kütle oranlarının gerçekçiye çekilmesidir: Jüpiter/Güneş artık ~%0.5 (gerçekte %0.1; eski abartılı %20 oranında sistem kendini dağıtıyordu). Görsel kuyu derinlikleri hâlâ kasıtlı abartılıdır — dinamik ile görselleştirme ayrıdır. Gezegenler çarpışıp parçalanabilir, kara delikler yutabilir; kaos hâkim olursa "🔄 Sıfırla".</p>
     <p><em>Cisim oluşturma paneli:</em> "🧪 Cisim Oluştur…" düğmesi ayrı bir panel açar (işiniz bitince ✕ ile kapanır): tür, kütle, boyut, hız yüzdesi ve ekleme yarıçapını seçin; 🎯 tıklanan yöne fırlatır, 📍 tıklanan noktaya öngörülen yörüngeyi çizerek yerleştirir.</p>
-    <p><em>3B uzay-zaman:</em> "3B bükülme" anahtarı üç görseli birlikte yönetir: (1) <em>bükülme kafesi</em> — odaklanılan cismin çevresini saran yoğun tel küp; çizgiler kütleye doğru içe çöker ve çöktükçe camgöbeği parlar (odak değişince kafes o cisme taşınır ve boyutlanır), (2) ana kumaşın üstünde/altında bükülen yatay katmanlar, (3) z=0 ve x=0 düzlemlerindeki dikey ızgaralar. Bir gezegene odaklanıp kafesin onunla birlikte yol alışını izleyin.</p>
-    <p><em>Fare ile fırlatma:</em> "🧪 Cisim türü" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), "🎯 Nişan"ı açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
+        <p><em>Fare ile fırlatma:</em> "🧪 Cisim türü" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), "🎯 Nişan"ı açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
     <p><em>Cisim yerleştirme:</em> Önce özellikleri seçin — "🧪 Cisim türü" (tür değişince varsayılan kütle/boyut yüklenir), "⚙ Yeni kütle / boyut" ve "⚙ Hız" (dairesel hızın yüzdesi: %100 çember, altı elips-içeri, üstü elips-dışarı, çok yüksekse kaçış). Sonra <em>📍 fare modunu</em> açın: imleç ekliptik düzlemde gezerken <em>öngörülen yörünge</em> canlı çizilir (kaçış hızındaysa işaret kırmızı olur); tıkladığınız noktaya cisim o hızla yerleştirilir. Alternatif: "📍 Ekleme yarıçapı" + "➕ Yörüngeye Ekle" rastgele açıyla aynı işi yapar; kara deliğin yarıçapı seçtiğiniz kütleden hesaplanır (r<sub>s</sub> = 2Gm/c²). "🔁 Odakla Değiştir" odaklanılan gezegeni seçili özelliklerde yeni cisimle değiştirir (aylar aktarılır).</p>
     <p><em>Fizik parametrelerini düzenleme:</em> Bir cisme odaklanınca fizik kartında ⚙ kaydırıcıları belirir: <em>kütle</em> (kuyu derinliği, çekim, saat oranı ve çarpışma eşiği canlı değişir — Plüton'u Jüpiter'den ağır yapabilirsiniz), <em>hız</em> (yörünge hızını değiştirmek yörüngeyi eliptikleştirir ya da kaçırtır; bu cisim artık bekçi korumasız serbest dinamiktedir) ve <em>boyut</em>. Güneş, sistemin çapası olduğu için düzenlenemez.</p>
     <p><em>Kara delik:</em> Yarıçapı gerçek olay ufkudur (r = 2Gm/c²). Yaklaşan meteor, gezegen ve ışık yutulur; her yutuşta kütlesi ve uzay-zaman kuyusu büyür. Dünya, referans çerçevesi olduğu için yutulamaz.</p>
@@ -349,6 +346,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=29"></script>
+<script src="js/main.js?v=30"></script>
 </body>
 </html>

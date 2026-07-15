@@ -908,59 +908,18 @@
     updateBeltOne(kuiperBelt, dt);
   }
 
-  // ---------- Uzay-zaman kumaşı: 3 katman (3B gömme diyagramı) ----------
-  // Bükülme yalnız tek düzlemde değil: ana katmanın 90 birim üstünde ve
-  // altında iki katman daha aynı potansiyelle bükülür — uzayın hacimsel
-  // eğriliği yandan bakınca üç paralel çukur olarak görülür.
-  var GRID_SIZE = 6400;
-
-  function buildGridSheet(seg, y0, wireOpacity, withFill) {
-    var geo = new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE, seg, seg);
-    geo.rotateX(-Math.PI / 2);
-    var pos = geo.attributes.position;
-    var bx = new Float32Array(pos.count), bz = new Float32Array(pos.count);
-    for (var i = 0; i < pos.count; i++) { bx[i] = pos.getX(i); bz[i] = pos.getZ(i); }
-    var cols = new Float32Array(pos.count * 3);
-    geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-    var wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      wireframe: true, vertexColors: true, transparent: true, opacity: wireOpacity
-    }));
-    wire.position.y = y0;
-    scene.add(wire);
-    var fill = null;
-    if (withFill) {
-      fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        color: 0x0a1830, transparent: true, opacity: 0.2, side: THREE.DoubleSide,
-        depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1
-      }));
-      fill.position.y = y0;
-      scene.add(fill);
-    }
-    return { geo: geo, pos: pos, baseX: bx, baseZ: bz, cols: cols, y0: y0, wire: wire, fill: fill, isMain: y0 === 0 };
-  }
-
-  // 5 katman: ana düzlem + ±55 ve ±115'te dört yan katman — kuyuların
-  // hacimsel biçimi yandan bakışta iç içe huniler olarak net görülür
-  var gridSheets = [
-    buildGridSheet(200, 0, 0.8, true),
-    buildGridSheet(88, 550, 0.38, false),
-    buildGridSheet(88, -550, 0.38, false),
-    buildGridSheet(80, 1150, 0.24, false),
-    buildGridSheet(80, -1150, 0.24, false)
-  ];
-
-  var COL_FLAT = new THREE.Color(0x1c2a4a);
-  var COL_DEEP = new THREE.Color(0x33e0ff);
-  var COL_WAVE = new THREE.Color(0xffe9b0);
-  var COL_LAT_DIM = new THREE.Color(0x22345c);
-  var COL_LAT_HOT = new THREE.Color(0x55d8ff);
+  // Tüm yatay/dikey ızgaralar kaldırıldı: tek görselleştirme, sistemi
+  // saran beyaz bükülme kafesidir (aşağıda).
+  var COL_LAT_DIM = new THREE.Color(0x55668f);
+  var COL_LAT_HOT = new THREE.Color(0xffffff);
   var _colLat = new THREE.Color();
 
-  // ---------- Bükülme kafesi ----------
-  // Referans görünüm: odaklanılan cismin çevresini saran YOĞUN tel küp;
-  // çizgiler kütleye doğru içe çöker — uzay-zamanın 3B "kutu" görseli.
-  // Kafes odak değiştikçe o cisimle birlikte taşınır ve boyutlanır.
-  var CAGE_N = 8, CAGE_SEG = 22;
+  // ---------- Sistem bükülme kafesi ----------
+  // Tek görselleştirme: TÜM sistemi (Kuiper/Eris dahil) saran yoğun
+  // beyaz tel küp. Çizgiler her kütleye doğru içe çöker — Güneş merkezde
+  // derin bir çöküş, gezegenler yol boyunca gezici çukurlar bırakır.
+  // Kütleçekim dalgaları da kafes üzerinde dikey salınım olarak yayılır.
+  var CAGE_N = 14, CAGE_SEG = 24, CAGE_HALF = 3500;
   var warpCage = (function () {
     var pts = [];
     function line(fn) {
@@ -980,14 +939,16 @@
     var n = pts.length;
     var base = new Float32Array(n * 3);
     for (var i = 0; i < n; i++) {
-      base[i * 3] = pts[i][0]; base[i * 3 + 1] = pts[i][1]; base[i * 3 + 2] = pts[i][2];
+      base[i * 3] = pts[i][0] * CAGE_HALF;
+      base[i * 3 + 1] = pts[i][1] * CAGE_HALF;
+      base[i * 3 + 2] = pts[i][2] * CAGE_HALF;
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     var colsL = new Float32Array(n * 3);
     geo.setAttribute("color", new THREE.BufferAttribute(colsL, 3));
     var lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.85,
+      vertexColors: true, transparent: true, opacity: 0.8,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
     lines.frustumCulled = false;
@@ -995,96 +956,56 @@
     return { base: base, geo: geo, lines: lines, count: n, cols: colsL };
   })();
 
+  var CAGE_PULL = 1.1e6;      // |çökme| = PULL·m/d² (uzaklıkla yumuşak azalır)
+  var CAGE_CAP = 1000;        // çizgiler kesişmesin diye çökme sınırı
   function updateWarpCage(sources) {
-    var cb = focusBody || (centralOn ? sunBody : planets[0]);
-    if (!cb) { warpCage.lines.visible = false; return; }
-    var center = cb.pos;
-    var half = Math.max((cb.R || 10) * 6, 90);
-    var cap = half * 0.3; // çizgiler kesişmesin diye çökme sınırı
-    var pull = 2600;
     var arr = warpCage.geo.attributes.position.array;
     var cols = warpCage.cols;
+    var nR = ripples.length;
     for (var i = 0; i < warpCage.count; i++) {
-      var wx = center.x + warpCage.base[i * 3] * half;
-      var wy = center.y + warpCage.base[i * 3 + 1] * half;
-      var wz = center.z + warpCage.base[i * 3 + 2] * half;
+      var wx = warpCage.base[i * 3];
+      var wy = warpCage.base[i * 3 + 1];
+      var wz = warpCage.base[i * 3 + 2];
       var ox = 0, oy = 0, oz = 0;
       for (var s = 0; s < sources.length; s++) {
         var src = sources[s];
         var dx = src.x - wx, dy = src.y - wy, dz = src.z - wz;
-        var d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > src.latR2 * 4) continue;
-        d2 += src.soft2 + 40;
-        var f = pull * src.m / (d2 * Math.sqrt(d2));
+        var d2 = dx * dx + dy * dy + dz * dz + src.soft2 + 2500;
+        var f = CAGE_PULL * src.m / (d2 * Math.sqrt(d2));
         ox += dx * f; oy += dy * f; oz += dz * f;
       }
       var mag = Math.sqrt(ox * ox + oy * oy + oz * oz);
-      if (mag > cap) { var k = cap / mag; ox *= k; oy *= k; oz *= k; mag = cap; }
-      arr[i * 3] = wx + ox; arr[i * 3 + 1] = wy + oy; arr[i * 3 + 2] = wz + oz;
-      // temel parlaklık + çökme arttıkça camgöbeği ışıma (referans görünüm)
-      _colLat.copy(COL_LAT_DIM).lerp(COL_LAT_HOT, 0.35 + 0.65 * Math.min(1, mag / cap));
+      if (mag > CAGE_CAP) {
+        var k = CAGE_CAP / mag;
+        ox *= k; oy *= k; oz *= k;
+        mag = CAGE_CAP;
+      }
+      // kütleçekim dalgaları: kafeste dikey salınım olarak yayılır
+      var wave = 0;
+      for (var r = 0; r < nR; r++) {
+        var rp = ripples[r];
+        var age = simTime - rp.t0;
+        var dxx = wx - rp.x, dzz = wz - rp.z;
+        var dRad = Math.sqrt(dxx * dxx + dzz * dzz);
+        var front = dRad - RIPPLE_SPEED * age;
+        if (Math.abs(front) < RIPPLE_SIGMA * 3) {
+          wave += rp.amp * 4 * Math.sin(front * 0.09) *
+                  Math.exp(-(front * front) / (2 * RIPPLE_SIGMA * RIPPLE_SIGMA)) *
+                  Math.exp(-RIPPLE_DECAY * age);
+        }
+      }
+      arr[i * 3] = wx + ox;
+      arr[i * 3 + 1] = wy + oy + wave;
+      arr[i * 3 + 2] = wz + oz;
+      // beyaz kafes: çökme arttıkça parlaklık artar (referans görünüm)
+      var tl = 0.3 + 0.7 * Math.min(1, (mag + Math.abs(wave) * 3) / 600);
+      _colLat.copy(COL_LAT_DIM).lerp(COL_LAT_HOT, tl);
       cols[i * 3] = _colLat.r; cols[i * 3 + 1] = _colLat.g; cols[i * 3 + 2] = _colLat.b;
     }
     warpCage.geo.attributes.position.needsUpdate = true;
     warpCage.geo.attributes.color.needsUpdate = true;
   }
 
-  // ---------- Dikey uzay-zaman ızgaraları (Y ekseni) ----------
-  // İki dikey düzlem (z=0'da XY, x=0'da ZY): köşeler kütlelere doğru
-  // düzlem NORMALİ boyunca çekilir — uzayın bükülmesi yatay katmanların
-  // yanında üçüncü boyutta da doğrudan görülür.
-  function buildVerticalSheet(alongX) {
-    var W = GRID_SIZE, H = 2400;
-    var geo = new THREE.PlaneGeometry(W, H, 150, 56); // XY düzleminde doğar
-    if (!alongX) geo.rotateY(Math.PI / 2); // ZY düzlemine çevir (x=0)
-    var pos = geo.attributes.position;
-    var baseA = new Float32Array(pos.count);
-    var baseY = new Float32Array(pos.count);
-    for (var i = 0; i < pos.count; i++) {
-      baseA[i] = alongX ? pos.getX(i) : pos.getZ(i);
-      baseY[i] = pos.getY(i);
-    }
-    var cols = new Float32Array(pos.count * 3);
-    geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-    var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      wireframe: true, vertexColors: true, transparent: true, opacity: 0.3
-    }));
-    scene.add(mesh);
-    return { geo: geo, pos: pos, baseA: baseA, baseY: baseY, cols: cols, mesh: mesh, alongX: alongX };
-  }
-  var vertSheets = [buildVerticalSheet(true), buildVerticalSheet(false)];
-
-  function updateVerticalSheets(sources) {
-    for (var vi = 0; vi < vertSheets.length; vi++) {
-      var sh = vertSheets[vi];
-      if (!sh.mesh.visible) continue;
-      var arr = sh.pos.array, cols = sh.cols;
-      var n = sh.pos.count;
-      for (var i = 0; i < n; i++) {
-        var a = sh.baseA[i], y = sh.baseY[i];
-        var off = 0;
-        for (var s = 0; s < sources.length; s++) {
-          var src = sources[s];
-          var dx, dz, dNorm;
-          if (sh.alongX) { dx = a - src.x; dz = -src.z; dNorm = src.z; }
-          else { dx = -src.x; dz = a - src.z; dNorm = src.x; }
-          var dy = y - src.y;
-          var d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 > src.latR2) continue;
-          d2 += src.soft2 + 150;
-          off += 450 * src.m * dNorm / (d2 * Math.sqrt(d2));
-        }
-        if (off > 100) off = 100; else if (off < -100) off = -100;
-        if (sh.alongX) { arr[i * 3] = a; arr[i * 3 + 1] = y; arr[i * 3 + 2] = off; }
-        else { arr[i * 3] = off; arr[i * 3 + 1] = y; arr[i * 3 + 2] = a; }
-        var tl = Math.min(1, Math.abs(off) / 50);
-        _colLat.copy(COL_LAT_DIM).lerp(COL_LAT_HOT, tl);
-        cols[i * 3] = _colLat.r; cols[i * 3 + 1] = _colLat.g; cols[i * 3 + 2] = _colLat.b;
-      }
-      sh.pos.needsUpdate = true;
-      sh.geo.attributes.color.needsUpdate = true;
-    }
-  }
 
   // ---------- Kütleçekim dalgası halkaları ----------
   var ripples = [];
@@ -1842,52 +1763,6 @@
     return list;
   }
 
-  var _col = new THREE.Color();
-  function updateGrid(sources) {
-    for (var si = 0; si < gridSheets.length; si++) {
-      var sh = gridSheets[si];
-      if (!sh.wire.visible) continue;
-      var arr = sh.pos.array, cols = sh.cols;
-      var n = sh.pos.count;
-      var y0 = sh.y0;
-      for (var i = 0; i < n; i++) {
-        var x = sh.baseX[i], z = sh.baseZ[i];
-        var y = 0;
-        for (var s = 0; s < sources.length; s++) {
-          var src = sources[s];
-          var dx = x - src.x, dy = src.y - y0, dz = z - src.z;
-          var d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 > src.maxR2) continue;
-          y -= src.m / Math.sqrt(d2 + src.soft2) - WARP_CUT;
-        }
-        var wave = 0;
-        if (sh.isMain) {
-          for (var r = 0; r < ripples.length; r++) {
-            var rp = ripples[r];
-            var age = simTime - rp.t0;
-            var dxx = x - rp.x, dzz = z - rp.z;
-            var d = Math.sqrt(dxx * dxx + dzz * dzz);
-            var front = d - RIPPLE_SPEED * age;
-            if (Math.abs(front) < RIPPLE_SIGMA * 3) {
-              wave += rp.amp * Math.sin(front * 0.09) *
-                      Math.exp(-(front * front) / (2 * RIPPLE_SIGMA * RIPPLE_SIGMA)) *
-                      Math.exp(-RIPPLE_DECAY * age);
-            }
-          }
-        }
-        arr[i * 3 + 1] = y + wave;
-
-        var t = 1 - Math.exp(0.02 * y);
-        _col.copy(COL_FLAT).lerp(COL_DEEP, Math.min(t, 1));
-        var w = Math.min(Math.abs(wave) * 2.2, 1);
-        if (w > 0.03) _col.lerp(COL_WAVE, w);
-        cols[i * 3] = _col.r; cols[i * 3 + 1] = _col.g; cols[i * 3 + 2] = _col.b;
-      }
-      sh.pos.needsUpdate = true;
-      sh.geo.attributes.color.needsUpdate = true;
-    }
-  }
-
   // ---------- Odak / takip sistemi ----------
   // Kamera seçilen cismi izler: hedef her karede cismin konumuna,
   // kamera da cismin yer değiştirmesi kadar kaydırılır — böylece
@@ -2124,7 +1999,6 @@
       staticDirty = true;
     });
   }
-  bindCheck("showGrid", "showGrid");
   bindCheck("showLattice", "showLattice");
   bindCheck("showTrails", "showTrails");
   bindCheck("showLabels", "showLabels");
@@ -2535,31 +2409,17 @@
       addPreview.material.opacity = Math.min(0.55, Math.max(0, addPreviewT * 0.5));
     }
 
-    // uyarlanabilir kalite: kare süresi uzarsa ızgara/kafes her iki
-    // karede bir güncellenir (fizik tam hızda kalır)
+    // uyarlanabilir kalite: kare süresi uzarsa kafes her iki karede bir
+    // güncellenir (fizik tam hızda kalır)
     dtEma = dtEma * 0.95 + rawDt * 0.05;
     frameNo++;
     var skipHeavy = dtEma > 0.024 && (frameNo % 2 === 1) && !staticDirty;
     if ((!settings.paused || staticDirty) && !skipHeavy) {
-      var sources = collectWarpSources();
-      if (settings.showGrid) updateGrid(sources);
-      if (settings.showLattice) {
-        updateWarpCage(sources);
-        updateVerticalSheets(sources);
-      }
+      if (settings.showLattice) updateWarpCage(collectWarpSources());
       staticDirty = false;
     }
 
-    for (var gsi = 0; gsi < gridSheets.length; gsi++) {
-      var gsh = gridSheets[gsi];
-      gsh.wire.visible = gsh.isMain ? settings.showGrid
-        : (settings.showGrid && settings.showLattice); // yan katmanlar 3B görünümün parçası
-      if (gsh.fill) gsh.fill.visible = settings.showGrid;
-    }
     warpCage.lines.visible = settings.showLattice;
-    for (var vsi = 0; vsi < vertSheets.length; vsi++) {
-      vertSheets[vsi].mesh.visible = settings.showLattice;
-    }
     orbitGuides.forEach(function (l) { l.visible = settings.showTrails; });
     if (mercury.trail) mercury.trail.line.visible = settings.showTrails;
 
