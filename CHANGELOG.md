@@ -1,5 +1,14 @@
 # Sürüm Geçmişi
 
+## v14 — Sistem boyu beyaz bükülme kafesi (2026-07-11)
+
+- Tüm yatay kumaş katmanları ve dikey ızgaralar kaldırıldı — tek
+  görselleştirme, sistemi (Kuiper/Eris dahil) saran ±3500 birimlik
+  beyaz tel kafes: çizgiler her kütleye doğru içe çöker, çöktükçe
+  beyaz parlar; Güneş merkezde derin çöküş, gezegenler gezici çukurlar.
+- Kütleçekim dalgaları kafes üzerinde ışık hızında dikey dalgalanma
+  olarak yayılıyor; anahtar "Uzay-zaman kafesi" adını aldı.
+
 ## v13 — Bükülme kafesi ve değiştirme penceresi (2026-07-11)
 
 - **Bükülme kafesi:** odaklanılan cismi saran yoğun tel küp — çizgiler
