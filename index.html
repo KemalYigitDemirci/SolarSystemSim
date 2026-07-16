@@ -232,7 +232,7 @@
       <option value="karadelik">⚫ Kara delik</option>
     </select>
   </div>
-  <div class="row"><label>⚙ Kütle</label><input type="range" id="newMass" min="1" max="20000" step="1" value="60"><span class="val" id="newMassV">60</span></div>
+  <div class="row"><label>⚙ Kütle</label><input type="range" id="newMass" min="0" max="100" step="0.5" value="40"><span class="val" id="newMassV">60</span></div>
   <div class="row"><label>⚙ Boyut</label><input type="range" id="newSize" min="0.5" max="30" step="0.1" value="4.8"><span class="val" id="newSizeV">4.80</span></div>
   <div class="row"><label>⚙ Hız (dairesel %)</label><input type="range" id="newSpeedPct" min="30" max="150" step="1" value="100"><span class="val" id="newSpeedPctV">100</span></div>
   <div class="row"><label>📍 Ekleme yarıçapı</label><input type="range" id="addRadius" min="250" max="3400" step="10" value="900"><span class="val" id="addRadiusV">900</span></div>
@@ -262,7 +262,7 @@
       </select>
     </div>
     <div class="row"><label>İsim</label><input type="text" id="swapName" maxlength="20" placeholder="(otomatik)"></div>
-    <div class="row"><label>Kütle</label><input type="range" id="swapMass" min="1" max="20000" step="1"><span class="val" id="swapMassV"></span></div>
+    <div class="row"><label>Kütle</label><input type="range" id="swapMass" min="0" max="100" step="0.5"><span class="val" id="swapMassV"></span></div>
     <div class="row"><label>Boyut</label><input type="range" id="swapSize" min="0.5" max="30" step="0.1"><span class="val" id="swapSizeV"></span></div>
     <div class="btns">
       <button id="swapConfirm" class="primary">🔁 Değiştir</button>
@@ -285,7 +285,7 @@
     <span style="grid-column: 1 / -1">Işık sapması (kenardan): <em id="fcDefl"></em></span>
   </div>
   <div id="fcEdit">
-    <div class="row"><label>⚙ Kütle</label><input type="range" id="fcMassEdit" min="10" max="30000" step="10"><span class="val" id="fcMassEditV"></span></div>
+    <div class="row"><label>⚙ Kütle</label><input type="range" id="fcMassEdit" min="0" max="100" step="0.5"><span class="val" id="fcMassEditV"></span></div>
     <div class="row" id="fcSpeedRow"><label>⚙ Hız</label><input type="range" id="fcSpeedEdit" min="0" max="40" step="0.2"><span class="val" id="fcSpeedEditV"></span></div>
     <div class="row"><label>⚙ Boyut</label><input type="range" id="fcSizeEdit" min="0.5" max="30" step="0.1"><span class="val" id="fcSizeEditV"></span></div>
   </div>
@@ -346,6 +346,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=31"></script>
+<script src="js/main.js?v=32"></script>
 </body>
 </html>

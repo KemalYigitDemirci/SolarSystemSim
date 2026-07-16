@@ -884,7 +884,7 @@
         var d2 = dx * dx + dy * dy + dz * dz;
         var hitR = q.isBH ? q.R * 4 : q.R + 3;
         if (d2 < hitR * hitR) { dead = true; break; }
-        if (d2 < 9e6) { // çok uzak katkıyı atla (hız için)
+        if (d2 < 4e5 * q.m) { // ihmal edilebilir katkıyı atla (kütleyle ölçekli)
           var fq = G * q.m / (d2 * Math.sqrt(d2));
           ax += dx * fq; ay += dy * fq; az += dz * fq;
         }
@@ -966,6 +966,9 @@
     var arr = warpCage.geo.attributes.position.array;
     var cols = warpCage.cols;
     var nR = ripples.length;
+    // kaynak başına etki kırpması: |çökme| < 0.6 birim kalan mesafede atla
+    var cuts = [];
+    for (var c = 0; c < sources.length; c++) cuts[c] = CAGE_PULL * sources[c].m / 0.6;
     for (var i = 0; i < warpCage.count; i++) {
       var wx = warpCage.base[i * 3];
       var wy = warpCage.base[i * 3 + 1];
@@ -974,7 +977,9 @@
       for (var s = 0; s < sources.length; s++) {
         var src = sources[s];
         var dx = src.x - wx, dy = src.y - wy, dz = src.z - wz;
-        var d2 = dx * dx + dy * dy + dz * dz + src.soft2 + 2500;
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > cuts[s]) continue;
+        d2 += src.soft2 + 2500;
         var f = CAGE_PULL * src.m / (d2 * Math.sqrt(d2));
         ox += dx * f; oy += dy * f; oz += dz * f;
       }
@@ -1994,7 +1999,26 @@
   bindSlider("meteorMass", "meteorMass", fmtMass);
   bindSlider("addRadius", "addRadius", fmtLen);
   $("addRadius").addEventListener("input", showAddPreview);
-  bindSlider("newMass", "newMass", fmtMass);
+
+  // Kütle kaydırıcıları LOGARİTMİK: gerçekçi oranlarda Merkür'ün 3'ü ile
+  // kara deliğin 20000'i aynı kaydırıcıda seçilebilir olmalı.
+  var MASS_MIN = 1, MASS_MAX = 30000, MASS_LOG = Math.log(MASS_MAX / MASS_MIN);
+  function sliderToMass(v) { return MASS_MIN * Math.exp((v / 100) * MASS_LOG); }
+  function massToSlider(m) {
+    return 100 * Math.log(Math.max(MASS_MIN, Math.min(MASS_MAX, m)) / MASS_MIN) / MASS_LOG;
+  }
+  (function bindNewMassLog() {
+    var el = $("newMass"), out = $("newMassV");
+    function show() { out.textContent = fmtMass(settings.newMass); }
+    el.addEventListener("input", function () {
+      settings.newMass = sliderToMass(parseFloat(el.value));
+      show();
+      staticDirty = true;
+    });
+    el.value = massToSlider(settings.newMass);
+    show();
+  })();
+
   bindSlider("newSize", "newSize", fmtLen);
   bindSlider("newSpeedPct", "newSpeedPct", function (v) { return "%" + v.toFixed(0); });
 
@@ -2098,7 +2122,7 @@
     if (!d) return;
     settings.newMass = d.m;
     settings.newSize = d.R;
-    $("newMass").value = d.m;
+    $("newMass").value = massToSlider(d.m);
     $("newMassV").textContent = fmtMass(d.m);
     $("newSize").value = d.R;
     $("newSizeV").textContent = fmtLen(d.R);
@@ -2120,8 +2144,8 @@
       staticDirty = true;
     });
   }
-  bindBodyEdit("fcMassEdit", fmtMass, function (b, v) {
-    b.m = v; // dinamik, çarpışma eşiği, kuyu derinliği ve saat oranı canlı değişir
+  bindBodyEdit("fcMassEdit", function (v) { return fmtMass(sliderToMass(v)); }, function (b, v) {
+    b.m = sliderToMass(v); // dinamik, çarpışma eşiği, kuyu derinliği ve saat oranı canlı değişir
   });
   bindBodyEdit("fcSpeedEdit", fmtSpeed, function (b, v) {
     if (!b.vel || b.isMoon) return;
@@ -2138,7 +2162,7 @@
     var editable = b && b !== sunBody;
     $("fcEdit").style.display = editable ? "block" : "none";
     if (!editable) return;
-    $("fcMassEdit").value = b.m;
+    $("fcMassEdit").value = massToSlider(b.m);
     $("fcMassEditV").textContent = fmtMass(b.m);
     $("fcSpeedRow").style.display = b.isMoon ? "none" : "flex";
     var sp = b.vel ? b.vel.length() : 0;
@@ -2257,7 +2281,7 @@
   function applySwapDefaults() {
     var d = typeDefaults[$("swapType").value];
     if (!d) return;
-    $("swapMass").value = d.m;
+    $("swapMass").value = massToSlider(d.m);
     $("swapMassV").textContent = fmtMass(d.m);
     $("swapSize").value = d.R;
     $("swapSizeV").textContent = fmtLen(d.R);
@@ -2265,7 +2289,7 @@
   $("swapBody").addEventListener("click", openSwapModal);
   $("swapType").addEventListener("change", applySwapDefaults);
   $("swapMass").addEventListener("input", function () {
-    $("swapMassV").textContent = fmtMass(parseFloat(this.value));
+    $("swapMassV").textContent = fmtMass(sliderToMass(parseFloat(this.value)));
   });
   $("swapSize").addEventListener("input", function () {
     $("swapSizeV").textContent = fmtLen(parseFloat(this.value));
@@ -2278,7 +2302,7 @@
     $("swapModal").classList.remove("open");
     if (!swapTarget) return;
     // seçilen özellikleri oluşturucu durumuna aktar ve değiştir
-    settings.newMass = parseFloat($("swapMass").value);
+    settings.newMass = sliderToMass(parseFloat($("swapMass").value));
     settings.newSize = parseFloat($("swapSize").value);
     var t = $("swapType").value;
     $("throwType").value = t;
