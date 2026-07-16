@@ -80,6 +80,7 @@
     showLattice: true,
     showTrails: true,
     showLabels: true,
+    showMag: true,
     paused: false
   };
 
@@ -269,7 +270,16 @@
     this.line.frustumCulled = false;
     scene.add(this.line);
   }
-  Trail.prototype.push = function (p) {
+  Trail.prototype.push = function (p, minDist) {
+    // isteğe bağlı seyreltme: son noktadan yeterince uzaklaşmadan yazma —
+    // aynı bellekle çok daha uzun yörünge yayı görünür
+    if (minDist && this.count > 0) {
+      var ix = (this.count - 1) * 3;
+      var ddx = p.x - this.positions[ix];
+      var ddy = p.y - this.positions[ix + 1];
+      var ddz = p.z - this.positions[ix + 2];
+      if (ddx * ddx + ddy * ddy + ddz * ddz < minDist * minDist) return;
+    }
     if (this.count < this.max) {
       this.positions.set([p.x, p.y, p.z], this.count * 3);
       this.count++;
@@ -833,6 +843,152 @@
   // Dünya'nın konumu ilk karede hesaplanmadan uydu kurulamaz
   earth.update(0, 0);
   satDefs.forEach(createSatellite);
+
+  // ---------- Manyetosferler ----------
+  // Dipol alan çizgileri: r(λ) = L·R·cos²λ (λ: manyetik enlem). Güneş
+  // rüzgârı gündüz tarafını sıkıştırır, gece tarafını manyeto-kuyruk
+  // olarak uzatır; CME (güneş fırtınası) vurduğunda sıkışma artar ve
+  // kutuplarda auroralar parlar. Görsel model — vektör alanı dipol fiziği.
+  var MAG_LATS = 25;
+  var magBodies = [];
+
+  function addMagnetosphere(p, shells, meridians, tiltDeg) {
+    var lineCount = shells.length * meridians;
+    var vertCount = lineCount * (MAG_LATS - 1) * 2;
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3));
+    var lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+      color: 0x55ffbb, transparent: true, opacity: 0.38,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    lines.frustumCulled = false;
+    scene.add(lines);
+    var aurN = makeGlowSprite("rgba(120,255,170,0.9)", "rgba(60,200,120,0.3)", "rgba(0,0,0,0)", p.R * 2.2, 0);
+    var aurS = makeGlowSprite("rgba(160,140,255,0.9)", "rgba(90,70,200,0.3)", "rgba(0,0,0,0)", p.R * 2.2, 0);
+    scene.add(aurN, aurS);
+    p.magStorm = 0;
+    magBodies.push({
+      p: p, shells: shells, mer: meridians,
+      tilt: THREE.MathUtils.degToRad(tiltDeg),
+      geo: geo, lines: lines, aurN: aurN, aurS: aurS
+    });
+  }
+
+  function updateMagnetospheres(dt) {
+    for (var bi = 0; bi < magBodies.length; bi++) {
+      var mb = magBodies[bi];
+      var p = mb.p;
+      var alive = planets.indexOf(p) >= 0;
+      var vis = settings.showMag && alive;
+      mb.lines.visible = vis;
+      if (!vis) { mb.aurN.material.opacity = 0; mb.aurS.material.opacity = 0; continue; }
+      if (dt > 0) p.magStorm = Math.max(0, p.magStorm - dt * 0.045);
+
+      // güneş yönü (merkez yoksa orijine göre) ve sıkışma katsayısı
+      var sx = -p.pos.x, sy = -p.pos.y, sz = -p.pos.z;
+      var sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+      sx /= sl; sy /= sl; sz /= sl;
+      var q = 0.22 + p.magStorm * 0.6;
+
+      var ct = Math.cos(mb.tilt), st = Math.sin(mb.tilt);
+      var arr = mb.geo.attributes.position.array;
+      var idx = 0;
+      for (var si = 0; si < mb.shells.length; si++) {
+        var L = mb.shells[si];
+        var lamMax = Math.acos(Math.sqrt(Math.min(1, 1.05 / L)));
+        for (var mi = 0; mi < mb.mer; mi++) {
+          var phi = (mi / mb.mer) * Math.PI * 2;
+          var cph = Math.cos(phi), sph = Math.sin(phi);
+          var px0 = 0, py0 = 0, pz0 = 0, has = false;
+          for (var k = 0; k < MAG_LATS; k++) {
+            var lam = -lamMax + (k / (MAG_LATS - 1)) * 2 * lamMax;
+            var cl = Math.cos(lam);
+            var r = L * p.R * cl * cl;
+            // dipol koordinatları (eksen y) + eğim (x etrafında)
+            var lx = r * cl * cph, ly0 = r * Math.sin(lam), lz0 = r * cl * sph;
+            var ly = ly0 * ct - lz0 * st;
+            var lz = ly0 * st + lz0 * ct;
+            // güneş rüzgârı: gündüz sıkışır, gece kuyruk gibi uzar
+            var sComp = lx * sx + ly * sy + lz * sz;
+            var f = sComp > 0 ? -0.45 * q : 1.35 * q;
+            lx += sx * sComp * f; ly += sy * sComp * f; lz += sz * sComp * f;
+            var wx2 = p.pos.x + lx, wy2 = p.pos.y + ly, wz2 = p.pos.z + lz;
+            if (has) {
+              arr[idx++] = px0; arr[idx++] = py0; arr[idx++] = pz0;
+              arr[idx++] = wx2; arr[idx++] = wy2; arr[idx++] = wz2;
+            }
+            px0 = wx2; py0 = wy2; pz0 = wz2;
+            has = true;
+          }
+        }
+      }
+      mb.geo.attributes.position.needsUpdate = true;
+      mb.lines.material.opacity = 0.3 + p.magStorm * 0.5;
+
+      // auroralar: dipol kutuplarında, yalnızca fırtınada parlar
+      var ax = 0, ay = ct, az = st;
+      mb.aurN.position.set(p.pos.x + ax * p.R * 1.15, p.pos.y + ay * p.R * 1.15, p.pos.z + az * p.R * 1.15);
+      mb.aurS.position.set(p.pos.x - ax * p.R * 1.15, p.pos.y - ay * p.R * 1.15, p.pos.z - az * p.R * 1.15);
+      mb.aurN.material.opacity = p.magStorm * 0.85;
+      mb.aurS.material.opacity = p.magStorm * 0.85;
+    }
+  }
+
+  // ---------- Güneş fırtınaları (CME) ----------
+  var cmes = [];
+  var nextCmeAt = 30 + Math.random() * 60; // sim-saniye
+
+  function launchCME(targetPlanet) {
+    var dir = targetPlanet
+      ? targetPlanet.pos.clone().normalize()
+      : new THREE.Vector3(Math.cos(Math.random() * 6.283), 0, Math.sin(Math.random() * 6.283));
+    var sp = makeGlowSprite("rgba(255,210,130,0.95)", "rgba(255,140,50,0.35)", "rgba(0,0,0,0)", 40, 0.95);
+    scene.add(sp);
+    cmes.push({ dir: dir, r: R_SUN + 15, speed: 45, sprite: sp, hitDone: {} });
+    flare = Math.min(1, flare + 0.5);
+    spawnDebris(dir.clone().multiplyScalar(R_SUN + 5), dir.clone().multiplyScalar(30), 20, 12, 6);
+    setEvent("☀ GÜNEŞ FIRTINASI! Koronal kütle atımı " +
+      (targetPlanet ? targetPlanet.name + " yönünde" : "uzaya") + " fırladı");
+  }
+
+  function updateCMEs(dt) {
+    if (centralOn && dt > 0) {
+      nextCmeAt -= dt;
+      if (nextCmeAt <= 0) {
+        nextCmeAt = 60 + Math.random() * 120;
+        var magsAlive = magBodies.filter(function (mb) { return planets.indexOf(mb.p) >= 0; });
+        launchCME(Math.random() < 0.65 && magsAlive.length
+          ? magsAlive[Math.floor(Math.random() * magsAlive.length)].p
+          : null);
+      }
+    }
+    for (var i = cmes.length - 1; i >= 0; i--) {
+      var c = cmes[i];
+      c.r += c.speed * dt;
+      c.sprite.position.copy(c.dir).multiplyScalar(c.r);
+      c.sprite.scale.setScalar(40 + c.r * 0.14);
+      c.sprite.material.opacity = Math.max(0, 0.95 - c.r / 3400);
+      for (var bi = 0; bi < magBodies.length; bi++) {
+        var p = magBodies[bi].p;
+        if (c.hitDone[p.name] || planets.indexOf(p) < 0) continue;
+        if (c.sprite.position.distanceTo(p.pos) < 140 + p.R * 4) {
+          c.hitDone[p.name] = true;
+          p.magStorm = 1;
+          setEvent("🌌 " + p.name + "'de jeomanyetik fırtına — manyetosfer sıkıştı, auroralar parlıyor!");
+        }
+      }
+      if (c.r > 3600) {
+        scene.remove(c.sprite);
+        c.sprite.material.dispose();
+        cmes.splice(i, 1);
+      }
+    }
+  }
+
+  // Manyetosferi olan cisimler (gerçekte de en güçlüler bunlar)
+  addMagnetosphere(earth, [2.2, 3.0, 4.0], 6, 11);       // Dünya: 11° eğik dipol
+  addMagnetosphere(planets[5], [2.4, 3.4, 4.8], 6, 10);  // Jüpiter: dev manyetosfer
+  addMagnetosphere(planets[6], [2.2, 3.0, 4.0], 6, 1);   // Satürn: eksene hizalı
 
   // ---------- Asteroit ve Kuiper kuşakları (görsel) ----------
   // Kuşaklar artık ETKİLEŞİMLİ test parçacıklarıdır: her parçacık Güneş +
@@ -1695,10 +1851,15 @@
           explodePlanet(hit, false);
           continue;
         }
+        // ÇARPMANIN CİSME ETKİSİ: kütle katımı, momentum tepmesi, ısınma
+        hit.m += m.mass * 0.5;
+        hit.vel.addScaledVector(m.vel, m.mass / (hit.m + m.mass));
+        hit.heat = 1;
         addFlash(m.pos, 4 + m.mass / 15);
         addRipple(m.pos.x, m.pos.z, 1 + m.mass / 60);
-        spawnDebris(m.pos, m.vel.clone().multiplyScalar(0.3), 14, 6, 2.5);
-        setEvent("💥 Meteor " + hit.dat + " çarptı! Püskürtü yörüngeye saçıldı");
+        spawnDebris(m.pos, m.vel.clone().multiplyScalar(0.3), 14, 18, 6);
+        setEvent("💥 Meteor " + hit.dat + " çarptı! Kütle +" + fmtMass(m.mass * 0.5) +
+          ", yüzey közlendi, yörünge tepme aldı");
         removeMeteor(i);
         continue;
       }
@@ -2031,6 +2192,7 @@
   bindCheck("showLattice", "showLattice");
   bindCheck("showTrails", "showTrails");
   bindCheck("showLabels", "showLabels");
+  bindCheck("showMag", "showMag");
 
   $("showTrails").addEventListener("change", function (e) {
     if (!e.target.checked) {
@@ -2335,9 +2497,19 @@
     $("dilation").classList.toggle("open");
   });
 
+  // Olay geçmişi: felaket zincirlerinde tek satır anında eziliyordu;
+  // son 3 olay görünür kalır (en yenisi üstte, eskiler soluk)
+  var eventLog = [];
+  function escHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
   function setEvent(msg) {
+    eventLog.unshift(msg);
+    if (eventLog.length > 3) eventLog.pop();
     var el = $("iEvent");
-    el.textContent = msg;
+    el.innerHTML = eventLog.map(function (m, i) {
+      return i === 0 ? escHtml(m) : '<span class="evOld">' + escHtml(m) + "</span>";
+    }).join("<br>");
     // vurgu animasyonunu yeniden başlat
     el.classList.remove("flash");
     void el.offsetWidth;
@@ -2411,8 +2583,21 @@
       updateMeteors(dt);
       updatePhotons(dt);
       updateDebris(dt);
+      updateCMEs(dt);
       flare = Math.max(0, flare * (1 - 0.9 * dt));
       pruneRipples();
+
+      // çarpma ısısı sönümü (yüzey közlenmesi)
+      for (var hi = 0; hi < planets.length; hi++) {
+        var hp = planets[hi];
+        if (hp.heat) {
+          hp.heat = Math.max(0, hp.heat - dt * 0.15);
+          if (hp.mesh.material.emissive) {
+            hp.mesh.material.emissive.setRGB(hp.heat * 0.7, hp.heat * 0.28, hp.heat * 0.05);
+          }
+          if (hp.heat === 0 && hp.mesh.material.emissive) hp.mesh.material.emissive.setRGB(0, 0, 0);
+        }
+      }
 
       updateBelts(dt);
 
@@ -2425,11 +2610,14 @@
       }
 
       if (settings.showTrails) {
-        bodies.forEach(function (b) { if (b.trail) b.trail.push(b.pos); });
+        bodies.forEach(function (b) {
+          if (b.trail) b.trail.push(b.pos, (b.isMoon || b.isSat) ? 1.5 : 6);
+        });
       }
     }
     updateFlashes();
     updateFadingTrails();
+    updateMagnetospheres(settings.paused ? 0 : rawDt * settings.timeScale);
 
     // ekleme yarıçapı önizlemesi sönümü
     if (addPreviewT > 0) {

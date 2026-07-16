@@ -29,8 +29,9 @@
     0% { background: rgba(255, 200, 80, 0.4); }
     100% { background: transparent; }
   }
-  #iEvent { border-radius: 4px; padding: 0 3px; }
+  #iEvent { border-radius: 4px; padding: 0 3px; display: inline-block; }
   #iEvent.flash { animation: evFlash .8s ease; }
+  #iEvent .evOld { opacity: 0.5; font-size: 11px; }
   /* Yerleşim: sol üst sabit panel; sol alt ve sağ kenar akış sütunları —
      paneller aynı sütunda alt alta dizildiği için çakışamazlar. */
   /* Kontrol paneli alt sınırı bilgi paneline yer bırakır: taşan içerik
@@ -194,6 +195,7 @@
 
   <div class="checks">
     <label><input type="checkbox" id="showLattice" checked> Uzay-zaman kafesi</label>
+    <label><input type="checkbox" id="showMag" checked> Manyetosferler</label>
     <label><input type="checkbox" id="showTrails" checked> Yörünge izleri</label>
     <label><input type="checkbox" id="showLabels" checked> Etiketler</label>
   </div>
@@ -313,6 +315,8 @@
     <p><em>Merkür'ün enberi devinimi:</em> Merkür eliptik yörüngede sayısal olarak izlenir ve ivmesine GR'nin 1PN düzeltmesi eklenmiştir: yörüngenin Güneş'e en yakın noktası (enberi) her turda biraz kayar ve pembe iz bir <em>rozet deseni</em> çizer. Newton kuramının açıklayamadığı bu kayma (gerçekte yüzyılda 43 yay-saniyesi) GR'nin ilk büyük zaferiydi. Kayma miktarı sol alttaki panelde ölçülür; görülebilirlik için abartılmıştır.</p>
     <p><em>Meteor:</em> Rastgele bir hedefe (Güneş ya da bir gezegen) öngörülü atışla meteor fırlatılır. Yörüngesi bükülmüş uzay-zamanda sapar: çarpabilir, yakalanabilir ya da sapan etkisiyle savrulabilir — Jüpiter'in derin kuyusu güçlü savurmalar için idealdir. Ağır meteorlar Dünya çevresindeki <em>uyduların yörüngesini fiilen saptırır</em>; "Uyduları Sıfırla" bozulan takımyıldızı geri getirir.</p>
     <p><em>Işık bükülmesi:</em> "Işık Demeti", Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
+<p><em>Manyetosferler ve güneş fırtınaları:</em> Dünya, Jüpiter ve Satürn'ün dipol manyetik alan çizgileri çizilir (r = L·cos²λ): güneş rüzgârı gündüz tarafını sıkıştırır, gece tarafını <em>manyeto-kuyruk</em> olarak uzatır. Güneş ara ara <em>koronal kütle atımı</em> (CME) fırlatır — parlayan bulut bir gezegenin manyetosferine ulaşırsa jeomanyetik fırtına başlar: alan çizgileri sıkışıp parlar, kutuplarda yeşil/mor <em>auroralar</em> belirir. "Manyetosferler" anahtarıyla açılıp kapanır.</p>
+    <p><em>Çarpmanın cisme etkisi:</em> Meteor çarpan gezegen artık değişir: kütlesi artar (uzay-zaman kuyusu derinleşir), momentum tepmesi alır (yörüngesi ölçülebilir sapar) ve çarpma bölgesi bir süre <em>közlenmiş</em> görünür.</p>
     <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda kafes üzerinde ışık hızında yayılan dikey dalgalanmalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
     <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
     <p><em>Doğal uydular:</em> Dünya'nın Ay'ının yanında Jüpiter'in dört Galilei uydusu (İo, Europa, Ganymede, Callisto) ve Satürn'ün Titan ile Enceladus'u kendi Kepler yörüngelerinde dolanır. Görmek için gezegene odaklanıp yakınlaşın — her uydu odak menüsünden de seçilebilir ve fizik kartında ebeveynine göre yörüngesi gösterilir.</p>
@@ -346,6 +350,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=32"></script>
+<script src="js/main.js?v=35"></script>
 </body>
 </html>
