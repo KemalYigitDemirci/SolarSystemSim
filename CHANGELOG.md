@@ -1,5 +1,18 @@
 # Sürüm Geçmişi
 
+## v15 — Manyetosferler, CME ve çarpma etkileri (2026-07-16)
+
+- **Manyetosferler:** Dünya/Jüpiter/Satürn dipol alan çizgileri
+  (r=L·cos²λ), güneş rüzgârıyla basık gündüz + manyeto-kuyruk;
+  anahtarla açılır.
+- **Güneş fırtınaları:** periyodik CME fırlatmaları; hedefe varınca
+  jeomanyetik fırtına — sıkışan parlak alan çizgileri + kutup auroraları
+  (canlı doğrulandı: CME→Satürn zinciri).
+- **Çarpma etkisi:** çarpılan gezegen kütle kazanır, momentum tepmesi
+  alır, yüzeyi közlenir.
+- Olay geçmişi (son 3), iz seyreltme (~6× uzun yaylar), kurulum çökmesi
+  düzeltildi (addMagnetosphere sırası).
+
 ## v14 — Sistem boyu beyaz bükülme kafesi (2026-07-11)
 
 - Tüm yatay kumaş katmanları ve dikey ızgaralar kaldırıldı — tek
