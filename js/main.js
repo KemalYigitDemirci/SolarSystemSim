@@ -831,6 +831,16 @@
     if (b.label) scene.remove(b.label);
     if (b.trail) { b.trail.dispose(); b.trail = null; }
     if (b.guide) { scene.remove(b.guide); spliceFrom(orbitGuides, b.guide); }
+    // manyetosferi varsa temizle (yok edilen gezegenin alan çizgileri
+    // ve auroraları sahnede kalıp sızıntı yapıyordu)
+    for (var mgi = magBodies.length - 1; mgi >= 0; mgi--) {
+      if (magBodies[mgi].p === b) {
+        var mb = magBodies[mgi];
+        scene.remove(mb.lines); mb.geo.dispose(); mb.lines.material.dispose();
+        scene.remove(mb.aurN); scene.remove(mb.aurS);
+        magBodies.splice(mgi, 1);
+      }
+    }
     spliceFrom(bodies, b);
     spliceFrom(satellites, b);
     spliceFrom(planets, b);
@@ -2637,7 +2647,12 @@
     }
     updateFlashes();
     updateFadingTrails();
-    updateMagnetospheres(settings.paused ? 0 : rawDt * settings.timeScale);
+    // manyetosferler yalnızca cisimler hareket ederken (ya da bir ayar
+    // değiştiyse) yeniden kurulur — duraklamada 3 geometri boşuna
+    // yeniden hesaplanmıyordu
+    if (!settings.paused || staticDirty) {
+      updateMagnetospheres(settings.paused ? 0 : rawDt * settings.timeScale);
+    }
 
     // ekleme yarıçapı önizlemesi sönümü
     if (addPreviewT > 0) {
