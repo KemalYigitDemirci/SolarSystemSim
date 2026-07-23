@@ -863,9 +863,20 @@
     }));
     lines.frustumCulled = false;
     scene.add(lines);
-    var aurN = makeGlowSprite("rgba(120,255,170,0.9)", "rgba(60,200,120,0.3)", "rgba(0,0,0,0)", p.R * 2.2, 0);
-    var aurS = makeGlowSprite("rgba(160,140,255,0.9)", "rgba(90,70,200,0.3)", "rgba(0,0,0,0)", p.R * 2.2, 0);
-    scene.add(aurN, aurS);
+    // aurora ovalleri: kutuplarda dipol eksenine dik halkalar
+    function auroraRing(color) {
+      var mesh = new THREE.Mesh(
+        new THREE.RingGeometry(p.R * 0.55, p.R * 0.9, 40),
+        new THREE.MeshBasicMaterial({
+          color: color, transparent: true, opacity: 0, side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        })
+      );
+      scene.add(mesh);
+      return mesh;
+    }
+    var aurN = auroraRing(0x66ffaa);
+    var aurS = auroraRing(0xbb88ff);
     p.magStorm = 0;
     magBodies.push({
       p: p, shells: shells, mer: meridians,
@@ -925,12 +936,15 @@
       mb.geo.attributes.position.needsUpdate = true;
       mb.lines.material.opacity = 0.3 + p.magStorm * 0.5;
 
-      // auroralar: dipol kutuplarında, yalnızca fırtınada parlar
+      // aurora ovalleri: dipol kutuplarında, eksene dik, yalnızca fırtınada
       var ax = 0, ay = ct, az = st;
-      mb.aurN.position.set(p.pos.x + ax * p.R * 1.15, p.pos.y + ay * p.R * 1.15, p.pos.z + az * p.R * 1.15);
-      mb.aurS.position.set(p.pos.x - ax * p.R * 1.15, p.pos.y - ay * p.R * 1.15, p.pos.z - az * p.R * 1.15);
-      mb.aurN.material.opacity = p.magStorm * 0.85;
-      mb.aurS.material.opacity = p.magStorm * 0.85;
+      var pr = p.R * 1.04;
+      mb.aurN.position.set(p.pos.x + ax * pr, p.pos.y + ay * pr, p.pos.z + az * pr);
+      mb.aurN.lookAt(p.pos.x + ax * (pr + 10), p.pos.y + ay * (pr + 10), p.pos.z + az * (pr + 10));
+      mb.aurS.position.set(p.pos.x - ax * pr, p.pos.y - ay * pr, p.pos.z - az * pr);
+      mb.aurS.lookAt(p.pos.x - ax * (pr + 10), p.pos.y - ay * (pr + 10), p.pos.z - az * (pr + 10));
+      mb.aurN.material.opacity = p.magStorm * 0.9;
+      mb.aurS.material.opacity = p.magStorm * 0.9;
     }
   }
 
@@ -2244,6 +2258,12 @@
   }
   $("tbMeteor").addEventListener("click", function () { toolbarAim("meteor"); });
   $("tbLight").addEventListener("click", function () { toolbarAim("isik"); });
+  $("tbStorm").addEventListener("click", function () {
+    if (!centralOn) { setEvent("🌩 Güneş yok — fırtına kaynağı kalmadı!"); return; }
+    // manuel fırtına: manyetosferli bir gezegeni hedefle (varsa)
+    var magsAlive = magBodies.filter(function (mb) { return planets.indexOf(mb.p) >= 0; });
+    launchCME(magsAlive.length ? magsAlive[Math.floor(Math.random() * magsAlive.length)].p : null);
+  });
 
   // Zaman hızı adımları (araç çubuğu − / +)
   var TIME_STEPS = [0, 1, 2, 4, 8, 16, 32, 64];
@@ -2685,6 +2705,7 @@
     createDynamicBody: createDynamicBody,
     belts: function () { return { asteroit: asteroidBelt.count, kuiper: kuiperBelt.count }; },
     getFocusList: function () { return focusList; },
+    launchMeteor: launchMeteor, launchCME: launchCME, // test/hata ayıklama
     tick: tick // test: sabit dt ile elle adım at
   };
 

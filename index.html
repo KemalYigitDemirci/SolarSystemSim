@@ -213,6 +213,7 @@
   <button id="creatorToggle" title="Cisim Oluştur paneli">➕</button>
   <button id="tbMeteor" title="Fare ile meteor at (cisme ya da boşluğa)">☄</button>
   <button id="tbLight" title="Fare ile ışık demeti gönder">💡</button>
+  <button id="tbStorm" title="Güneş fırtınası (koronal kütle atımı) başlat">🌩</button>
   <span class="tbSep"></span>
   <button id="pauseBtn" title="Duraklat / Devam">⏸</button>
   <span class="tbSep"></span>
@@ -318,6 +319,10 @@
 <p><em>Manyetosferler ve güneş fırtınaları:</em> Dünya, Jüpiter ve Satürn'ün dipol manyetik alan çizgileri çizilir (r = L·cos²λ): güneş rüzgârı gündüz tarafını sıkıştırır, gece tarafını <em>manyeto-kuyruk</em> olarak uzatır. Güneş ara ara <em>koronal kütle atımı</em> (CME) fırlatır — parlayan bulut bir gezegenin manyetosferine ulaşırsa jeomanyetik fırtına başlar: alan çizgileri sıkışıp parlar, kutuplarda yeşil/mor <em>auroralar</em> belirir. "Manyetosferler" anahtarıyla açılıp kapanır.</p>
     <p><em>Çarpmanın cisme etkisi:</em> Meteor çarpan gezegen artık değişir: kütlesi artar (uzay-zaman kuyusu derinleşir), momentum tepmesi alır (yörüngesi ölçülebilir sapar) ve çarpma bölgesi bir süre <em>közlenmiş</em> görünür.</p>
     <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda kafes üzerinde ışık hızında yayılan dikey dalgalanmalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
+    <p><em>Manyetosferler:</em> Dünya, Jüpiter ve Satürn'ün çevresindeki yeşil çizgiler dipol manyetik alan çizgileridir (r = L·R·cos²λ). Güneş rüzgârı gündüz tarafını sıkıştırır, gece tarafını uzun bir <em>manyeto-kuyruk</em> olarak uzatır — gerçekteki gibi. "Manyetosferler" onay kutusuyla kapatılabilir.</p>
+    <p><em>Güneş fırtınaları:</em> Araç çubuğundaki 🌩 düğmesi (ya da rastgele aralıklarla kendiliğinden) bir <em>koronal kütle atımı</em> fırlatır. CME bir gezegene ulaşınca manyetosfer sıkışır, kutuplarda <em>auroralar</em> parlar ve alan çizgileri güçlenir — jeomanyetik fırtına.</p>
+    <p><em>Çarpmanın cisme etkisi:</em> Bir meteor gezegene çarptığında (parçalamaya yetmezse) fizik uygulanır: gezegen meteorun <em>kütlesini yutar</em> (kütle artar → uzay-zaman kuyusu derinleşir), meteorun momentumu gezegene <em>tepki hızı</em> verir (yörünge kayar) ve çarpma noktası <em>akkor ısınır</em>, zamanla soğur.</p>
+    <p><em>Çevrimdışı:</em> Uygulama tamamen yereldir — <code>index.html</code>'i çift tıklayarak sunucusuz açabilirsiniz (Three.js <code>lib/</code> içinde, tüm dokular prosedürel).</p>
     <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
     <p><em>Doğal uydular:</em> Dünya'nın Ay'ının yanında Jüpiter'in dört Galilei uydusu (İo, Europa, Ganymede, Callisto) ve Satürn'ün Titan ile Enceladus'u kendi Kepler yörüngelerinde dolanır. Görmek için gezegene odaklanıp yakınlaşın — her uydu odak menüsünden de seçilebilir ve fizik kartında ebeveynine göre yörüngesi gösterilir.</p>
     <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin ~1.2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Dünya, referans çerçevesi olduğu için korunur.</p>
@@ -350,6 +355,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=35"></script>
+<script src="js/main.js?v=36"></script>
 </body>
 </html>
