@@ -1,5 +1,17 @@
 # Sürüm Geçmişi
 
+## v15 — Manyetosferler, güneş fırtınaları, çarpma fiziği (2026-07-16)
+
+- **Manyetosferler:** Dünya/Jüpiter/Satürn'e dipol alan çizgileri (eğik
+  dipol); güneş rüzgârı gündüz basısı + gece manyeto-kuyruğu. Kapatılabilir.
+- **Güneş fırtınaları (CME):** 🌩 düğmesi + otomatik; gezegene ulaşınca
+  manyetosfer sıkışır, kutup auroraları parlar (jeomanyetik fırtına).
+- **Çarpma → değişim:** meteor gezegene çarpınca kütle katımı + momentum
+  tepmesi + yüzey ısınması (doğrulandı: Venüs 25→32.5, ısı 1.0).
+- **Olay geçmişi:** son 3 olay görünür (yeni üstte, eskiler soluk).
+- **Çevrimdışı doğrulandı:** fetch/XHR/modül yok → index.html çift
+  tıklayarak sunucusuz çalışır.
+
 ## v15 — Manyetosferler, CME ve çarpma etkileri (2026-07-16)
 
 - **Manyetosferler:** Dünya/Jüpiter/Satürn dipol alan çizgileri
