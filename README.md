@@ -120,6 +120,14 @@ kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
 - Masaüstü uygulaması `app://` protokolüyle, sandbox ve CSP altında çalışır;
   webSecurity açıktır, harici gezinme engellidir.
 
+## Testler
+
+```
+node tests/regression.js
+```
+
+Bağımlılık gerekmez; DOM ve WebGL taklit edilir, gerçek `js/main.js` çalışır.
+
 ## Dosya yapısı
 
 ```
@@ -127,6 +135,7 @@ index.html          Arayüz, panel ve yardım metinleri (Türkçe kaynak)
 js/i18n.js          Dil desteği (TR/EN): sözlük, dinamik çeviri, EN yardım
 js/main.js          Fizik + Three.js görselleştirme
 lib/                Three.js r128 + OrbitControls (yerel, çevrimdışı)
+tests/              Tarayıcısız regresyon testleri (Node)
 textures/           Yerel gerçek dokular (Dünya, Samanyolu) + README
 main.electron.js    Electron ana süreci (app:// protokolü, doku önbelleği)
 derle.bat           Taşınabilir tek dosya .exe derleyici

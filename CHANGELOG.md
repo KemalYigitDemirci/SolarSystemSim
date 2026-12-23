@@ -1,5 +1,25 @@
 # Sürüm Geçmişi
 
+## v21 — Çarpışma, değiştirme ve etiket düzeltmeleri (2026-12-23)
+
+| # | Hata | Çözüm |
+|---|------|-------|
+| 1 | Hızlı zamanda (64×) ışık, meteor ve gezegenler Güneş'in / birbirinin içinden geçiyordu (ölçülen meteor isabeti 2/8) | Fizik ≤0.1 sim-saniyelik dilimlerle ilerler; çarpışma adım boyunca **süpürülerek** sınanır → 8/8 |
+| 2 | Güneş "meteor" ile değiştirilince uygulama hata veriyordu | Güneş meteora dönüşür, merkezi kütle kalkar |
+| 3 | Cisim sınırındayken Güneş değiştirilince yerine hiçbir şey gelmiyordu | Değiştirme sınırdan muaf |
+| 4 | Güneş yokken yerleştirme/ekleme hâlâ eski Güneş kütlesini kullanıyordu | Merkez: sistemdeki en ağır cisim |
+| 5 | Güneş'in yerine konan yıldız sistemi aydınlatmıyordu (ışık menzili 150 birim) | Merkez yıldız tüm sistemi aydınlatır; kaldırılan yıldız ışık kotasını geri verir |
+| 6 | "Yörüngeye Ekle" hız yüzdesini, oluşturma paneli meteor kütlesini yok sayıyordu | İkisi de uygulanır |
+| 7 | Rastgele güneş fırtınalarının yön vektörü birim değildi (yanlış hız) | Tek açıdan birim vektör |
+| 8 | Yakınlaşınca etiketler ekranı kaplıyor, uzaktan okunmuyordu | Etiket boyu ekrana göre sınırlanır |
+| 9 | Meteor, parlama, CME ve serbest kalan ay dokuları GPU'da kalıyordu (30 meteorda +30 doku) | Paylaşılan parlama dokusu + tam temizlik (+1) |
+| 10 | Patlama parlaması hızlı zamanda tek karede bitiyordu | Süre gerçek saniyeyle ölçülür |
+| 11 | Esc yazı alanındayken pencereyi kapatmıyordu; sağ tık atış yapıyordu; Dünya–kara delik teması aynı olayı her karede basıyordu | Düzeltildi |
+| 12 | Türkçe ekler: "Dünya'de", "Vulkan'e" | Ünlü uyumuna göre: "Dünya'da", "Vulkan'a" |
+
+- **Testler:** `node tests/regression.js` — tarayıcısız 18 regresyon testi.
+- Maliyet: 64× hızda kare başına ~+1 ms; 1×'te ölçülebilir fark yok.
+
 ## v20 — Dönüşüm düzeltmesi ve daha kullanışlı arayüz (2026-09-25)
 
 **Hata:** kara delik yıldıza (ya da gezegene) çevrilemiyordu. Dönüşüm
