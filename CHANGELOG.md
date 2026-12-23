@@ -1,5 +1,36 @@
 # Sürüm Geçmişi
 
+## v16 — Doğruluk düzeltmeleri, kara delik birleşmesi, dar ekran (2026-12-23)
+
+**Düzeltmeler**
+- **Hızlı zamanda "tünelleme":** 64×'te ışık, meteor ve gezegenler Güneş'in ve
+  birbirlerinin içinden geçiyordu (çarpışma karede bir kez sınanıyordu).
+  Fizik artık ≤0.1 sim-saniyelik dilimlerle ilerliyor.
+- **Cisim sınırı:** sistem 13 cisimle başlarken sınır 14'tü, yalnızca 1 cisim
+  eklenebiliyordu; sınır 26 oldu ve değiştirme işlemini engellemiyor.
+- **Güneş'i değiştirme:** meteor seçilince uygulama hata veriyor, sınırdayken
+  Güneş yerine hiçbir şey gelmeden yok oluyordu.
+- **Meteor çarpması** momentumu korumuyordu; artık esnek olmayan katılma.
+- **Kara delik ufku** yutulan kütleyle gerçekten büyüyor.
+- Dünya Güneş'e düşünce uydular havada asılı kalıyordu.
+- CME yön vektörü birim değildi; rastgele fırtınalar yanlış hızla gidiyordu.
+- "Yörüngeye Ekle" hız yüzdesini, oluşturma paneli meteor kütlesini yok
+  sayıyordu; Güneş yokken yerleştirme hâlâ eski Güneş kütlesini kullanıyordu.
+- Saat farkı −%100'ün altına inebiliyordu.
+- Esc, yazı alanındayken pencereyi kapatmıyordu; sağ tık atış yapıyordu;
+  cisim adları saat tablosunda HTML olarak yorumlanıyordu.
+- Yok edilen cisim, meteor ve etiketlerin dokuları GPU belleğinde kalıyordu.
+
+**Yenilikler**
+- **Kara delik birleşmesi:** momentum korunur, kütlenin %5'i dalga olur.
+- **Canlı yörünge öğeleri:** fizik kartında a, e ve anlık periyot.
+- Ekrana göre ölçeklenen etiketler; kafes parlaklığı kaydırıcısı.
+- Kısayollar: +/− zaman, 0–8 odak, H panelleri gizle.
+- Telefon ve dar pencere düzeni; taşan SI değerleri düzeltildi.
+- Güneş'in yerine konan yıldız sistemi aydınlatır.
+- Kafes köşeleri paylaşılıyor (14520 → 4961): ölçülen kare süresi 4.9 → 3.1 ms.
+- `node tests/regression.js`: 16 regresyon testi.
+
 ## v15 — Manyetosferler, güneş fırtınaları, çarpma fiziği (2026-07-16)
 
 - **Manyetosferler:** Dünya/Jüpiter/Satürn'e dipol alan çizgileri (eğik

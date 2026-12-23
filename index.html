@@ -6,6 +6,7 @@
 <title>Güneş Sistemi Uzay-Zaman Simülasyonu — Genel Görelilik</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root { color-scheme: dark; } /* koyu kaydırma çubukları ve menüler */
   html, body { width: 100%; height: 100%; overflow: hidden; background: #04060d; font-family: "Segoe UI", system-ui, sans-serif; }
   canvas { display: block; }
 
@@ -32,18 +33,17 @@
   #iEvent { border-radius: 4px; padding: 0 3px; display: inline-block; }
   #iEvent.flash { animation: evFlash .8s ease; }
   #iEvent .evOld { opacity: 0.5; font-size: 11px; }
-  /* Yerleşim: sol üst sabit panel; sol alt ve sağ kenar akış sütunları —
-     paneller aynı sütunda alt alta dizildiği için çakışamazlar. */
-  /* Kontrol paneli alt sınırı bilgi paneline yer bırakır: taşan içerik
-     panel içinde kayar, paneller asla üst üste binmez. */
-  #ui { top: 14px; left: 14px; width: 265px; max-height: calc(100vh - 300px); overflow-y: auto; }
-
-  #leftBottom {
-    position: absolute; left: 14px; bottom: 14px; width: 265px;
-    display: flex; flex-direction: column; gap: 10px;
-    max-height: calc(100vh - 28px); pointer-events: none;
+  /* Yerleşim: iki kenarda akış sütunu. Sol sütunda kontrol paneli kalan
+     yeri kullanır ve taşarsa içinde kayar; olay geçmişi uzadıkça daralır —
+     paneller asla üst üste binmez. */
+  #leftCol {
+    position: absolute; top: 14px; left: 14px; bottom: 14px; width: 265px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    pointer-events: none;
   }
-  #leftBottom .panel { position: static; pointer-events: auto; }
+  #leftCol .panel { position: static; pointer-events: auto; }
+  #ui { flex: 0 1 auto; min-height: 90px; overflow-y: auto; }
+  #info { flex: 0 0 auto; }
 
   #rightCol {
     position: absolute; top: 14px; right: 14px; bottom: 14px; width: 300px;
@@ -53,9 +53,13 @@
   #ui h1 { font-size: 15px; margin-bottom: 2px; color: #8fc4ff; }
   #ui .sub { font-size: 11px; color: #7f96b8; margin-bottom: 10px; }
   .row { display: flex; align-items: center; justify-content: space-between; margin: 7px 0; gap: 8px; }
-  .row label { flex: 1; }
-  .row input[type=range] { flex: 1.2; accent-color: #4da3ff; }
-  .row .val { width: 38px; text-align: right; color: #8fc4ff; font-variant-numeric: tabular-nums; }
+  .row label { flex: 1; min-width: 0; }
+  .row input[type=range] { flex: 1.1; min-width: 0; accent-color: #4da3ff; }
+  /* SI değerleri ("2.99×10²⁴ kg") tek satıra sığmalı */
+  .row .val {
+    flex: 0 0 82px; text-align: right; white-space: nowrap; font-size: 12px;
+    color: #8fc4ff; font-variant-numeric: tabular-nums;
+  }
   .row select {
     flex: 1.4; background: #101c33; color: #cfe3ff; border: 1px solid #3a6db5;
     border-radius: 6px; padding: 3px 4px; font-size: 12px;
@@ -136,7 +140,6 @@
     animation: panelIn .25s cubic-bezier(.2,.8,.3,1) both;
   }
   #swapModal h2 { font-size: 14px; color: #8fc4ff; margin-bottom: 8px; }
-  #swapModal .val { width: 80px; }
 
   /* Fizik kartı: ekranın orta-altında, iki sütunlu, kimseyle çakışmaz */
   #focusCard {
@@ -155,7 +158,6 @@
   .fcGrid em { color: #8fc4ff; font-style: normal; }
   #fcEdit { margin-top: 6px; border-top: 1px solid rgba(90,140,220,0.25); padding-top: 4px; }
   #fcEdit .row { margin: 3px 0; }
-  #fcEdit .val { width: 52px; }
   button.danger { background: #6e1a1a; border-color: #c24444; }
   button.danger:hover { background: #8f2424; }
   #info b { color: #8fc4ff; }
@@ -179,17 +181,53 @@
   #dilation td, #dilation th { padding: 2px 4px; text-align: left; font-size: 12px; border-bottom: 1px solid rgba(90,140,220,0.2); }
   #dilation th { color: #8fc4ff; font-weight: 600; }
   #dilation .note { font-size: 11px; color: #7f96b8; margin-top: 6px; line-height: 1.5; }
+
+  /* H tuşu: tüm paneller gizlenir (temiz görüntü) */
+  body.clean .panel { display: none !important; }
+
+  /* Orta genişlik: oluşturma paneli araç çubuğunun altında açılır */
+  @media (max-width: 1240px) {
+    #toolbar { left: 292px; transform: none; }
+    #toolbar button { padding: 6px 9px; }
+    #rightCol { width: 270px; }
+    #creator { top: 74px; max-height: calc(100vh - 88px); }
+    #focusCard { left: 292px; right: 298px; width: auto; max-width: none; transform: translateY(14px); }
+    #focusCard.show { transform: none; }
+  }
+  /* Telefon: araç çubuğu üstte; ana panel ve yardım başlığa indirgenir */
+  @media (max-width: 860px) {
+    #toolbar { left: 8px; right: 8px; top: 8px; justify-content: space-between; padding: 6px; gap: 3px; }
+    #leftCol { display: contents; }
+    #leftCol #ui { position: absolute; top: 66px; left: 8px; width: auto; min-height: 0; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); padding: 8px 12px; z-index: 5; }
+    #ui h1 { cursor: pointer; margin: 0; }
+    #ui h1::before { content: "▾ "; }
+    #ui.closed h1::before { content: "▸ "; }
+    #ui.closed h1 { font-size: 0; }
+    #ui.closed h1::before { font-size: 14px; content: "⚙ Ayarlar"; }
+    #ui.closed > :not(h1) { display: none; }
+    #leftCol #ui:not(.closed) { width: calc(100vw - 16px); }
+    #creator { left: 8px; right: 8px; width: auto; top: 66px; max-height: calc(100vh - 80px); z-index: 6; }
+    #info, #dilation { display: none; }
+    #rightCol { top: 66px; right: 8px; bottom: 8px; width: auto; max-width: calc(100vw - 130px); align-items: flex-end; }
+    #help { padding: 8px 12px; min-height: 36px; }
+    #help:not(.open) h2 { font-size: 0; }
+    #help:not(.open) h2::before { font-size: 14px; content: "? Yardım"; }
+    #focusCard { left: 8px; right: 8px; bottom: 8px; min-width: 0; max-height: 45vh; overflow-y: auto; }
+    #swapModal .box { width: calc(100vw - 24px); max-width: 330px; }
+  }
 </style>
 </head>
 <body>
 
+<div id="leftCol">
 <div id="ui" class="panel">
   <h1>Güneş Sistemi Uzay-Zaman Simülasyonu</h1>
   <div class="sub">Genel Görelilik — Güneş'ten Kuiper Kuşağı'na</div>
 
   <div class="row"><label>Zaman hızı</label><input type="range" id="timeScale" min="0" max="64" step="0.5" value="1"><span class="val" id="timeScaleV">1.0×</span></div>
   <div class="row"><label>Bükülme şiddeti</label><input type="range" id="warp" min="0" max="3" step="0.05" value="1"><span class="val" id="warpV">1.0</span></div>
-  <div class="row"><label>Kütle abartması<br><small style="color:#7f96b8">(Ay / uydular)</small></label><input type="range" id="massEx" min="0" max="8" step="0.1" value="3"><span class="val" id="massExV">3.0</span></div>
+  <div class="row"><label>Kafes parlaklığı</label><input type="range" id="cageGlow" min="0.05" max="1" step="0.05" value="0.35"><span class="val" id="cageGlowV">%35</span></div>
+  <div class="row"><label><span title="Yalnızca Ay ve uyduların kafesi bükme şiddeti">Uydu bükmesi</span></label><input type="range" id="massEx" min="0" max="8" step="0.1" value="3"><span class="val" id="massExV">3.0</span></div>
   <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="4" max="24" step="0.5" value="12"><span class="val" id="meteorSpeedV">12</span></div>
   <div class="row"><label>Meteor kütlesi</label><input type="range" id="meteorMass" min="1" max="60" step="1" value="15"><span class="val" id="meteorMassV">15</span></div>
 
@@ -206,7 +244,16 @@
     <button id="resetSats">🛰 Uydular</button>
     <button id="resetSim">🔄 Sıfırla</button>
   </div>
-  <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın — kamera onu izler.</div>
+  <div class="hint">Kısayollar: Boşluk = duraklat · +/− = zaman hızı · 0–8 = Güneş/gezegen odağı · M = meteor · L = ışık · R = kamera · H = panelleri gizle · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın — kamera onu izler.</div>
+</div>
+
+<div id="info" class="panel">
+  <b>Sim. zamanı:</b> <span id="iTime">0 saat</span> &nbsp;·&nbsp; <b>FPS:</b> <span id="iFps">—</span><br>
+  <b>Meteor sayısı:</b> <span id="iMeteors">0</span><br>
+  <b>Son yakın geçiş:</b> <span id="iPerigee">—</span><br>
+  <b>Merkür devinimi:</b> <span id="iPrec">ölçülüyor…</span><br>
+  <b>Olay:</b> <span id="iEvent">bekleniyor…</span>
+</div>
 </div>
 
 <div id="toolbar" class="panel">
@@ -215,11 +262,11 @@
   <button id="tbLight" title="Fare ile ışık demeti gönder">💡</button>
   <button id="tbStorm" title="Güneş fırtınası (koronal kütle atımı) başlat">🌩</button>
   <span class="tbSep"></span>
-  <button id="pauseBtn" title="Duraklat / Devam">⏸</button>
+  <button id="pauseBtn" title="Duraklat / Devam (Boşluk)">⏸</button>
   <span class="tbSep"></span>
-  <button id="tbSlower" title="Zamanı yavaşlat">−</button>
+  <button id="tbSlower" title="Zamanı yavaşlat (−)">−</button>
   <span id="tsView">1×</span>
-  <button id="tbFaster" title="Zamanı hızlandır">+</button>
+  <button id="tbFaster" title="Zamanı hızlandır (+)">+</button>
 </div>
 
 <div id="creator" class="panel">
@@ -290,22 +337,12 @@
   <div id="fcEdit">
     <div class="row"><label>⚙ Kütle</label><input type="range" id="fcMassEdit" min="0" max="100" step="0.5"><span class="val" id="fcMassEditV"></span></div>
     <div class="row" id="fcSpeedRow"><label>⚙ Hız</label><input type="range" id="fcSpeedEdit" min="0" max="40" step="0.2"><span class="val" id="fcSpeedEditV"></span></div>
-    <div class="row"><label>⚙ Boyut</label><input type="range" id="fcSizeEdit" min="0.5" max="30" step="0.1"><span class="val" id="fcSizeEditV"></span></div>
+    <div class="row" id="fcSizeRow"><label>⚙ Boyut</label><input type="range" id="fcSizeEdit" min="0.5" max="30" step="0.1"><span class="val" id="fcSizeEditV"></span></div>
   </div>
   <div class="btns" style="margin-top:8px">
     <button id="swapBody">🔁 Seçili Türle Değiştir</button>
     <button id="fcDrop" class="danger">🔥 Güneş'e Düşür</button>
   </div>
-</div>
-
-<div id="leftBottom">
-<div id="info" class="panel">
-  <b>Sim. zamanı:</b> <span id="iTime">0 saat</span> &nbsp;·&nbsp; <b>FPS:</b> <span id="iFps">—</span><br>
-  <b>Meteor sayısı:</b> <span id="iMeteors">0</span><br>
-  <b>Son yakın geçiş:</b> <span id="iPerigee">—</span><br>
-  <b>Merkür devinimi:</b> <span id="iPrec">ölçülüyor…</span><br>
-  <b>Olay:</b> <span id="iEvent">bekleniyor…</span>
-</div>
 </div>
 
 <div id="rightCol">
@@ -314,10 +351,8 @@
   <div class="body">
     <p><em>Uzay-zaman kafesi:</em> Genel Görelilik'e göre kütle, uzay-zamanı üç boyutta büker. Tüm sistemi (Kuiper Kuşağı ve Eris dahil) saran beyaz tel kafesin çizgileri her kütleye doğru içe çöker: Güneş merkezde derin bir çöküş yaratır, gezegenler yörüngeleri boyunca gezici çukurlar taşır, çöken çizgiler beyaz parlar. Kütleçekim dalgaları da kafes üzerinde ışık hızında yayılan dikey dalgalanmalar olarak görünür.</p>
     <p><em>Merkür'ün enberi devinimi:</em> Merkür eliptik yörüngede sayısal olarak izlenir ve ivmesine GR'nin 1PN düzeltmesi eklenmiştir: yörüngenin Güneş'e en yakın noktası (enberi) her turda biraz kayar ve pembe iz bir <em>rozet deseni</em> çizer. Newton kuramının açıklayamadığı bu kayma (gerçekte yüzyılda 43 yay-saniyesi) GR'nin ilk büyük zaferiydi. Kayma miktarı sol alttaki panelde ölçülür; görülebilirlik için abartılmıştır.</p>
-    <p><em>Meteor:</em> Rastgele bir hedefe (Güneş ya da bir gezegen) öngörülü atışla meteor fırlatılır. Yörüngesi bükülmüş uzay-zamanda sapar: çarpabilir, yakalanabilir ya da sapan etkisiyle savrulabilir — Jüpiter'in derin kuyusu güçlü savurmalar için idealdir. Ağır meteorlar Dünya çevresindeki <em>uyduların yörüngesini fiilen saptırır</em>; "Uyduları Sıfırla" bozulan takımyıldızı geri getirir.</p>
-    <p><em>Işık bükülmesi:</em> "Işık Demeti", Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
-<p><em>Manyetosferler ve güneş fırtınaları:</em> Dünya, Jüpiter ve Satürn'ün dipol manyetik alan çizgileri çizilir (r = L·cos²λ): güneş rüzgârı gündüz tarafını sıkıştırır, gece tarafını <em>manyeto-kuyruk</em> olarak uzatır. Güneş ara ara <em>koronal kütle atımı</em> (CME) fırlatır — parlayan bulut bir gezegenin manyetosferine ulaşırsa jeomanyetik fırtına başlar: alan çizgileri sıkışıp parlar, kutuplarda yeşil/mor <em>auroralar</em> belirir. "Manyetosferler" anahtarıyla açılıp kapanır.</p>
-    <p><em>Çarpmanın cisme etkisi:</em> Meteor çarpan gezegen artık değişir: kütlesi artar (uzay-zaman kuyusu derinleşir), momentum tepmesi alır (yörüngesi ölçülebilir sapar) ve çarpma bölgesi bir süre <em>közlenmiş</em> görünür.</p>
+    <p><em>Meteor:</em> Rastgele bir hedefe (Güneş ya da bir gezegen) öngörülü atışla meteor fırlatılır. Yörüngesi bükülmüş uzay-zamanda sapar: çarpabilir, yakalanabilir ya da sapan etkisiyle savrulabilir — Jüpiter'in derin kuyusu güçlü savurmalar için idealdir. Ağır meteorlar Dünya çevresindeki <em>uyduların yörüngesini fiilen saptırır</em>; "🛰 Uydular" bozulan uyduları geri getirir.</p>
+    <p><em>Işık bükülmesi:</em> L tuşu Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
     <p><em>Dalgalanmalar:</em> Yakın geçiş ve çarpmalarda kafes üzerinde ışık hızında yayılan dikey dalgalanmalar, hızlanan kütlelerin yaydığı <em>kütleçekim dalgalarının</em> temsilî görselidir.</p>
     <p><em>Manyetosferler:</em> Dünya, Jüpiter ve Satürn'ün çevresindeki yeşil çizgiler dipol manyetik alan çizgileridir (r = L·R·cos²λ). Güneş rüzgârı gündüz tarafını sıkıştırır, gece tarafını uzun bir <em>manyeto-kuyruk</em> olarak uzatır — gerçekteki gibi. "Manyetosferler" onay kutusuyla kapatılabilir.</p>
     <p><em>Güneş fırtınaları:</em> Araç çubuğundaki 🌩 düğmesi (ya da rastgele aralıklarla kendiliğinden) bir <em>koronal kütle atımı</em> fırlatır. CME bir gezegene ulaşınca manyetosfer sıkışır, kutuplarda <em>auroralar</em> parlar ve alan çizgileri güçlenir — jeomanyetik fırtına.</p>
@@ -325,20 +360,20 @@
     <p><em>Çevrimdışı:</em> Uygulama tamamen yereldir — <code>index.html</code>'i çift tıklayarak sunucusuz açabilirsiniz (Three.js <code>lib/</code> içinde, tüm dokular prosedürel).</p>
     <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
     <p><em>Doğal uydular:</em> Dünya'nın Ay'ının yanında Jüpiter'in dört Galilei uydusu (İo, Europa, Ganymede, Callisto) ve Satürn'ün Titan ile Enceladus'u kendi Kepler yörüngelerinde dolanır. Görmek için gezegene odaklanıp yakınlaşın — her uydu odak menüsünden de seçilebilir ve fizik kartında ebeveynine göre yörüngesi gösterilir.</p>
-    <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin ~1.2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Dünya, referans çerçevesi olduğu için korunur.</p>
+    <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin en az 2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Dünya, referans çerçevesi olduğu için meteorla parçalanmaz; ama hızını kesip Güneş'e düşürürseniz yapay uydularıyla birlikte yok olur.</p>
     <p><em>SI birimleri:</em> Tüm nicelikler SI'ya çevrilir; çapa Dünya'dır: 30 sim-kütle = 5.97×10²⁴ kg, Dünya yörüngesi = 1 AU, Dünya yılı = 1 yıl. Bu çapayla Dünya'nın yörünge hızı kendiliğinden gerçek değerine oturur (~29.8 km/s). Birimler büyüdükçe otomatik değişir (m → km, s → gün → yıl, ×10ⁿ gösterimi). Notlar: cisim <em>boyutları</em> görsel olarak devasa büyütüldüğü için yüzey çekimi/kaçış hızı gibi yüzey nicelikleri gerçekten küçük çıkar; sim Güneş'i ~667 Dünya kütlesindedir (gerçekte 333.000) — G=1 oyuncak sisteminin dürüst sonuçları.</p>
     <p><em>Etkileşimli kuşaklar:</em> Asteroit ve Kuiper kuşağındaki 7400 parçacık artık gerçek test parçacığıdır: Güneş'in ve tüm gezegen/yıldız/kara deliklerin çekimini hisseder, çarparsa yutulur. Kuşağın içine bir kara delik yerleştirin — etrafında boşluk açar ve parçacık akıntıları oluşturur (kütlesizdirler: kimseyi çekmezler).</p>
     <p><em>Hedefe atış:</em> 🎯 modunda tıkladığınız şey bir <em>cisimse</em> meteor/ışın öngörülü atışla ona gönderilir; boş ekliptik noktasıysa tam o noktaya nişan alınır.</p>
     <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
-    <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. Karttaki "🔁 Seçili Türle Değiştir" düğmesi odaklanılan cismi — <em>Güneş dahil</em> — oluşturma panelinde seçili tür ve özelliklerle değiştirir: Güneş değiştirilirse merkezi kütle kalkar ve tüm sistem yeni cismin çekimine göre savrulur.</p>
+    <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, altta anlık yörünge (yarı büyük eksen a ve dışmerkezlik e), periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. Karttaki "🔁 Seçili Türle Değiştir" düğmesi odaklanılan cismi — <em>Güneş dahil</em> — oluşturma panelinde seçili tür ve özelliklerle değiştirir: Güneş değiştirilirse merkezi kütle kalkar ve tüm sistem yeni cismin çekimine göre savrulur.</p>
     <p><em>Tam fizik (sandbox):</em> Hiçbir yapay kısıt yok — Güneş, tüm gezegenler, eklenen her cisim ve meteorlar <em>her an birbirini tam kuvvetle çeker</em> (simetrik hız-Verlet N-cisim). Bunu mümkün kılan şey kütle oranlarının gerçekçiye çekilmesidir: Jüpiter/Güneş artık ~%0.5 (gerçekte %0.1; eski abartılı %20 oranında sistem kendini dağıtıyordu). Görsel kuyu derinlikleri hâlâ kasıtlı abartılıdır — dinamik ile görselleştirme ayrıdır. Gezegenler çarpışıp parçalanabilir, kara delikler yutabilir; kaos hâkim olursa "🔄 Sıfırla".</p>
-    <p><em>Cisim oluşturma paneli:</em> "🧪 Cisim Oluştur…" düğmesi ayrı bir panel açar (işiniz bitince ✕ ile kapanır): tür, kütle, boyut, hız yüzdesi ve ekleme yarıçapını seçin; 🎯 tıklanan yöne fırlatır, 📍 tıklanan noktaya öngörülen yörüngeyi çizerek yerleştirir.</p>
-        <p><em>Fare ile fırlatma:</em> "🧪 Cisim türü" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), "🎯 Nişan"ı açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
-    <p><em>Cisim yerleştirme:</em> Önce özellikleri seçin — "🧪 Cisim türü" (tür değişince varsayılan kütle/boyut yüklenir), "⚙ Yeni kütle / boyut" ve "⚙ Hız" (dairesel hızın yüzdesi: %100 çember, altı elips-içeri, üstü elips-dışarı, çok yüksekse kaçış). Sonra <em>📍 fare modunu</em> açın: imleç ekliptik düzlemde gezerken <em>öngörülen yörünge</em> canlı çizilir (kaçış hızındaysa işaret kırmızı olur); tıkladığınız noktaya cisim o hızla yerleştirilir. Alternatif: "📍 Ekleme yarıçapı" + "➕ Yörüngeye Ekle" rastgele açıyla aynı işi yapar; kara deliğin yarıçapı seçtiğiniz kütleden hesaplanır (r<sub>s</sub> = 2Gm/c²). "🔁 Odakla Değiştir" odaklanılan gezegeni seçili özelliklerde yeni cisimle değiştirir (aylar aktarılır).</p>
-    <p><em>Fizik parametrelerini düzenleme:</em> Bir cisme odaklanınca fizik kartında ⚙ kaydırıcıları belirir: <em>kütle</em> (kuyu derinliği, çekim, saat oranı ve çarpışma eşiği canlı değişir — Plüton'u Jüpiter'den ağır yapabilirsiniz), <em>hız</em> (yörünge hızını değiştirmek yörüngeyi eliptikleştirir ya da kaçırtır; bu cisim artık bekçi korumasız serbest dinamiktedir) ve <em>boyut</em>. Güneş, sistemin çapası olduğu için düzenlenemez.</p>
-    <p><em>Kara delik:</em> Yarıçapı gerçek olay ufkudur (r = 2Gm/c²). Yaklaşan meteor, gezegen ve ışık yutulur; her yutuşta kütlesi ve uzay-zaman kuyusu büyür. Dünya, referans çerçevesi olduğu için yutulamaz.</p>
+    <p><em>Cisim oluşturma paneli:</em> Araç çubuğundaki ➕ düğmesi ayrı bir panel açar (işiniz bitince ✕ ile kapanır): tür, kütle, boyut, hız yüzdesi ve ekleme yarıçapını seçin; 🎯 tıklanan yöne fırlatır, 📍 tıklanan noktaya öngörülen yörüngeyi çizerek yerleştirir.</p>
+    <p><em>Fare ile fırlatma:</em> Oluşturma panelindeki "Tür" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), 🎯 fare modunu açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
+    <p><em>Cisim yerleştirme:</em> Önce özellikleri seçin — "Tür" (tür değişince varsayılan kütle/boyut yüklenir), "⚙ Kütle", "⚙ Boyut" ve "⚙ Hız" (dairesel hızın yüzdesi: %100 çember, altı elips-içeri, üstü elips-dışarı, çok yüksekse kaçış). Sonra <em>📍 fare modunu</em> açın: imleç ekliptik düzlemde gezerken <em>öngörülen yörünge</em> canlı çizilir (kaçış hızındaysa işaret kırmızı olur); tıkladığınız noktaya cisim o hızla yerleştirilir. Alternatif: "📍 Ekleme yarıçapı" + "➕ Yörüngeye Ekle" rastgele açıyla aynı işi yapar; kara deliğin yarıçapı seçtiğiniz kütleden hesaplanır (r<sub>s</sub> = 2Gm/c²). "🔁 Seçili Türle Değiştir" odaklanılan gezegeni seçili özelliklerde yeni cisimle değiştirir (aylar aktarılır).</p>
+    <p><em>Fizik parametrelerini düzenleme:</em> Bir cisme odaklanınca fizik kartında ⚙ kaydırıcıları belirir: <em>kütle</em> (kuyu derinliği, çekim, saat oranı ve çarpışma eşiği canlı değişir — Plüton'u Jüpiter'den ağır yapabilirsiniz), <em>hız</em> (yörünge hızını değiştirmek yörüngeyi eliptikleştirir ya da kaçırtır; e ve periyot kartta canlı güncellenir) ve <em>boyut</em>. Güneş, sistemin çapası olduğu için düzenlenemez.</p>
+    <p><em>Kara delik:</em> Yarıçapı gerçek olay ufkudur (r = 2Gm/c²). Yaklaşan meteor, gezegen ve ışık yutulur; her yutuşta kütlesi, olay ufku ve uzay-zaman kuyusu büyür. İki kara delik çarpışırsa <em>birleşir</em>: kütlenin ~%5'i kütleçekim dalgası olarak yayılır (LIGO'nun 2015'te gözlediği GW150914 olayındaki gibi). Dünya, referans çerçevesi olduğu için yutulamaz.</p>
     <p><em>Schwarzschild yarıçapı:</em> Fizik kartındaki bu değer, cismin tüm kütlesi o yarıçapa sıkıştırılsaydı kara delik olacağı sınırdır (r<sub>s</sub> = 2Gm/c²). Simülasyon birimlerinde Dünya için ~0.05 birim — gerçekte 9 mm!</p>
-    <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegen yörüngeleri Kepler hareketiyle, Merkür/uydular/meteorlar hız-Verlet entegrasyonuyla hesaplanır. Sim sabitleri: G=1, M<sub>☉</sub>=20000, c=200 (devinim için c=380).</p>
+    <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegenler, uydular ve meteorlar hız-Verlet entegrasyonuyla, doğal aylar Kepler hareketiyle hesaplanır. Sim sabitleri: G=1, M<sub>☉</sub>=20000, c=63 (devinim için c=120).</p>
     <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır. Dünya'daki uyduları görmek için Dünya'ya yakınlaşın.</p>
   </div>
 </div>
@@ -355,6 +390,6 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=36"></script>
+<script src="js/main.js?v=37"></script>
 </body>
 </html>
