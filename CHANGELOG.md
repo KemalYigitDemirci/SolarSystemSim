@@ -1,5 +1,167 @@
 # Sürüm Geçmişi
 
+## v20 — Dönüşüm düzeltmesi ve daha kullanışlı arayüz (2026-09-25)
+
+**Hata:** kara delik yıldıza (ya da gezegene) çevrilemiyordu. Dönüşüm
+gerçekleşiyor ama yarıçap ufuk boyunda kalıyordu; cisim hâlâ kendi
+Schwarzschild yarıçapının içinde olduğu için kütleye/boyuta ilk dokunuşta
+yeniden kara deliğe çöküyordu.
+
+**Çözüm:** kara delikten, kendi ufkuna sığmayan ya da tür için fazla ağır bir
+cisimden dönüşümde kütle ve yarıçap türe uygun kurulur:
+- Yıldız: R ∝ M^0.8 (M < 1 M☉) / M^0.57 (M ≥ 1 M☉), en fazla 20 M☉
+- Gaz devi: ~Jüpiter boyu, en fazla 0.075 M☉ (≈ 80 Jüpiter, kahverengi cüce sınırı)
+- Kayaç: R ∝ M^0.27, en fazla 10⁻⁴ M☉ (≈ 33 Dünya)
+- Yarıçap her zaman ≥ 1.3 × ufuk (görsel c) → yeniden çökme olmaz.
+  Kütle düşürülürse olay mesajı eski → yeni değeri gösterir.
+
+**Arayüz:**
+- "Madde / dönüşüm" açılır menüsü yerine tek tıkla çalışan **tür düğmeleri**
+  (🪨 Kayaç · 🪐 Gaz · ⭐ Yıldız · ⚫ Kara delik); geçerli tür vurgulu.
+- Fizik kartı başlığı: **tür rozeti**, **▾ daralt** (ayrıntıları gizler,
+  tercih hatırlanır) ve **✕ kapat**.
+- Kara delikte "Boyut" devre dışı (olay ufku kütleden gelir); ipucu açıklar.
+- **Kolay seçim:** cisme tam isabet gerekmez, ~16 px yakınına tıklamak yeter;
+  imleç altında cismin **adı** görünür, imleç el işaretine döner.
+- **F / Shift+F:** sıradaki / önceki cisme odaklan.
+- Sol kontrol paneli **başlığına tıklayınca daralır** (tercih hatırlanır).
+- Eklenebilir cisim sınırı 14 → **24** (varsayılan sistemde yalnızca 1 cisim
+  eklenebiliyordu).
+- Tüm yeni metinler İngilizceye de çevrildi.
+
+## v19 — İngilizce dil desteği (2026-09-25)
+
+- **TR / EN dil seçimi:** araç çubuğunun sağındaki düğme (EN ↔ TR). Seçim
+  hatırlanır; ilk açılışta sistem dili algılanır (Türkçe sistem → Türkçe,
+  diğerleri → İngilizce).
+- Yeni `js/i18n.js`: arayüzdeki ~230 metin, ~60 dinamik olay mesajı, bilgi
+  kartı, zaman genişlemesi tablosu, birimler (h, days, yr…), gök cismi
+  adları ve 3B etiketler çevrilir. Dinamik metinler ekrana yazıldığı anda
+  çevrildiği için fizik kodu dile bağımlı değildir.
+- Zaman hızı kutusu İngilizce birimleri de kabul eder (`3 days`, `5 h`,
+  `2 months`, `1 yr`).
+- İngilizce yardım paneli güncel özelliklere göre yeniden yazıldı (kara
+  delik gölgesi, √ biçimli zaman genişlemesi, N-cisim, doku önbelleği).
+- Test: tüm paneller, olay mesajları (meteor, CME, ışık, kara delik, Güneş'e
+  düşürme, nişan modu), odak kartı ve iki yönlü dil geçişi Electron'da
+  doğrulandı; İngilizce modda ekranda Türkçe metin kalmadı.
+
+## v18.2 — Kara delik görünümü ve fiziği (2026-09-25)
+
+| # | Sorun | Çözüm |
+|---|-------|-------|
+| 1 | Kütle artırılınca olay ufku eski boyutunda kalıyordu (10⁵ M☉ kara delik 3813 km'lik görünmez bir nokta) | Ufuk her kütle değişiminde R = 2GM/c² ile güncellenir |
+| 2 | "Boyut" kaydırıcısı kara deliğe keyfi yarıçap verebiliyordu | Kara delikte boyut kilitli; kütleden hesaplanır, kullanıcıya bildirilir |
+| 3 | Kafes çizgileri kara deliğin tam merkezinden geçiyordu (ufuk yok gibi) | Kara delik kaynağında d' = √(g² + r_h²): uzay ufkun içine çizilmez, çizgiler ufuk küresine yığılır |
+| 4 | Görünüm: siyah küre + düz turuncu halka | Ufkun 2.6 katı **gölge** + ince parlak **foton halkası** (EHT görüntüleri gibi), içte beyaz-sıcak dışta kızıl, türbülanslı **yığılma diski** |
+| 5 | Görsel c küçük olduğundan 10⁵ M☉ ufku ~10⁶ birim (tüm sistemden büyük) çıkıyordu | Çizilen ufuk yumuşak sınırlı: r = 300·tanh(r_s/300) (≈40 M☉'ya kadar birebir) |
+
+- Kara deliğe odaklanınca kamera ufkun 16 katı uzaklığa geçer (gölge ekranı kaplamaz).
+- Paylaşılan gölge/disk dokuları tek kez üretilir; cisim kaldırılınca silinmez.
+
+## v18.1 — Ekran görüntülerindeki hatalar (2026-09-24)
+
+| # | Belirti | Neden | Çözüm |
+|---|---------|-------|-------|
+| 1 | Güneş'e odaklanınca tüm ekran sarı-beyaz, yüzey görünmüyor | Toplamalı korona sprite'ları (140/260 birim) kamerayı içine alıyordu | Parıltı, kamera uzaklığı / sprite boyu oranıyla yumuşakça söner; Güneş boyutuyla ölçeklenir |
+| 2 | Güneş'in içinden geçen kalın beyaz dikey çizgi ve "X" düğümü | Kafeste (N=10) x=0,z=0 çizgisi tam kütle merkezinden geçip tek noktaya çöküyordu | N=9 (tek) → hiçbir çizgi merkezden geçmez; varsayılan kamera tam köşegenden alındı (çizgiler ekran ortasında üst üste binmiyor) |
+| 3 | Kütle artırılınca kafes birbirine dolanan bir yumak / küre oluyor | (a) Kaynak yer değiştirmeleri toplanıyordu → birden çok güçlü kütlede çizgiler katlanıp kesişiyordu; (b) κ kafes boyutunu aşınca tüm kafes küçük bir topa çöküyordu | (a) Güçlü kaynaklar (Güneş/yıldız/kara delik) ard arda uygulanır: birebir dönüşümlerin bileşkesi → katlanma yok. (b) κ yumuşak sınır: κ' = 1200·tanh(κ/1200) (1× Güneş'te etkisi ~%2) |
+| 4 | Güneş kütlesi ×80'de "Saat: +1616% ileri" | Doğrusal dτ/dt = 1+Φ/c² güçlü alanda NEGATİF oluyor, iki negatifin oranı anlamsız sayı veriyordu | dτ/dt = √(1+2Φ/c²)·√(1−v²/c²): olay ufkunda saat "duruyor"; Dünya ufkun içindeyse tablo "uzak gözlemciye göre" gösterir |
+
+- Performans korundu: güçlü kaynaklar seri, zayıflar (gezegen/meteor)
+  paralel toplanır → kafes güncellemesi 0.9 → ~0.7 ms.
+- Test: Güneş ×81.8 kütle + ek yıldız/kara delik senaryosu, Güneş odak
+  yakın planı ve varsayılan görünüm Electron'da görsel olarak doğrulandı.
+
+## v18 — Tarama, güvenlik ve performans (2026-09-24)
+
+Uygulama baştan tarandı; bulunan eksikler ve yapılanlar:
+
+| # | Bulgu | Etki | Çözüm |
+|---|-------|------|-------|
+| 1 | Electron'da `webSecurity: false` (uzak dokular CORS'suz yüklensin diye) | Güvenlik: sayfa her kökene erişebiliyordu | Özel `app://` protokolü; webSecurity açık, `sandbox: true`, CSP başlığı |
+| 2 | Uzak foto-dokular her açılışta yeniden indiriliyordu | İnternetsiz açılışta gerçek dokular yok | Ana süreç indirir ve `%APPDATA%/…/tex-cache` klasörüne önbellekler |
+| 3 | Tarayıcı / `file://` modunda 14 uzak doku isteği CORS hatası veriyordu | Konsol kirliliği, boşa ağ isteği | Uzak doku yalnız masaüstü uygulamasında istenir |
+| 4 | Harici gezinme / yeni pencere açma engellenmemişti | Güvenlik | `will-navigate` ve `setWindowOpenHandler` ile engellendi |
+| 5 | F11/F12 hem tuşa basışta hem bırakışta tetikleniyordu | F11 tam ekranı açıp hemen kapatıyordu | Yalnız `keyDown`; Ctrl+R = yeniden başlat eklendi |
+| 6 | Uygulama iki kez açılabiliyordu; açılışta boş pencere parlaması | UX | Tek örnek kilidi, `ready-to-show` |
+| 7 | Kaldırılan/dönüştürülen cisimlerin geometri + 2k dokuları GPU'da kalıyordu | Bellek sızıntısı (her patlamada onlarca MB) | `disposeTree()` — paylaşılan kaynaklar korunarak serbest bırakma |
+| 8 | "İYU saati" göstergesi: yapay uydular kaldırılmıştı, hep +0.00 s | Ölü özellik | İkiz saat artık **odaktaki cismi** izler (Güneş, gezegen, ay) |
+| 9 | WebGL yoksa siyah ekran | Hata mesajı yok | Anlaşılır uyarı ekranı |
+| 10 | GPU bağlamı kaybolunca (uyku/sürücü) donma | Kurtarma yok | Çizim durur, bağlam dönünce temiz yeniden yükleme |
+| 11 | Sol panel dar ekranda yatay taşıyordu (değer kutuları kesik) | UI | `min-width: 0` + `overflow-x: hidden` |
+| 12 | Gizli/küçültülmüş pencerede de her tick çiziliyordu | Boşa GPU | Gizliyken çizim atlanır, fizik sürer |
+
+**Performans** (aynı sahne, ölçülen):
+
+| Ölçüt | v17 | v18 | Değişim |
+|-------|-----|-----|---------|
+| Sahne üçgen sayısı | 210 544 | 35 392 | **−83%** (küre LOD: uzakta 32×24, yakında 96×64) |
+| Kare başı JS süresi (fizik + güncelleme) | 6.1–9.1 ms | 3.7 ms | **~%40–60 daha az** |
+| Uzay-zaman kafesi güncellemesi | 2.7 ms | 0.9 ms | **−67%** (indeksli tekil köşe 29 040 → 14 883, düz diziler) |
+| Kuşak parçacıkları (7 400) | 1.6–1.8 ms | 0.65 ms | **−60%** (düz diziler, Kuiper iki karede bir) |
+| Kare başına nesne üretimi (kafes kaynakları) | her karede yeni dizi+nesneler | 0 | çöp toplayıcı baskısı yok |
+
+- **Uyarlanabilir çözünürlük:** yüksek DPI ekranda kare süresi 3 sn boyunca
+  33 ms'yi aşarsa piksel oranı bir kez 1×'e iner.
+- Taşınabilir .exe kullanıcıları kendi dokularını **exe'nin yanındaki
+  `textures/` klasörüne** koyabilir (paket içine dosya eklenemiyordu).
+- Yerel doku yoklaması `.webp` denemesi kaldırılarak sadeleşti.
+- Doğrulama: Electron 31 + Chromium'da otomatik test — sayfa hatası yok,
+  `app://` dizin dışına çıkma denemesi 404, bilinmeyen önbellek adı 404,
+  Node erişimi yok, gezegen yok etme (dispose) yolu hatasız.
+
+## v17 — Uzay-zaman kafesi fiziğe bağlandı (2026-09-18)
+
+- **Katlanma hatası giderildi:** köşeler PULL·m/d² kadar kaydırılıp
+  1000 birimde kırpılıyordu; Güneş'e 350–700 birim uzaktaki köşeler
+  Güneş'in içinden karşı tarafa geçiyor, kafes kendi üstüne
+  katlanıyordu. Yeni yasa d' = d²/(κ+d) daima artan ve pozitif:
+  çizgiler kütleye doğru sıklaşır ama asla kesişmez.
+- **Derinlik kütleyle orantılı:** κ = 2GM/c² (görsel c). Uzakta büzülme
+  oranı ≈ 2GM/(rc²), yani zayıf alan metriğiyle aynı 1/r biçiminde.
+  Eskiden kuyular kütleden bağımsız sabitlerdi (Güneş 4000, Jüpiter
+  1100: Jüpiter Güneş'in %27'si gibi görünüyordu; Güneş'in kütlesini
+  değiştirmek kuyusunu değiştirmiyordu).
+- **Gezegen kuyusu abartması** kaydırıcısı (1× = gerçek oran,
+  varsayılan 100×). Güneş, yıldız ve kara delikler hiç abartılmaz.
+- **Parlaklık = potansiyel derinliği** (o noktada zamanın yavaşlaması).
+- **Kütleçekim dalgaları enine gerilme:** δy = ½·h·y (konumla orantılı),
+  genlik 1/r ile azalır. Eskiden tüm köşeleri aynı miktar yukarı-aşağı
+  kaydıran, üstel sönümlü bir dalgaydı.
+- Kafes çizgi başına 20 yerine 40 köşe: eğrilik daha pürüzsüz.
+
+## v16 — Fizik düzeltmeleri (2026-09-18)
+
+- **Birim tutarsızlığı giderildi:** G = 1 ile kütle birimi (1.99e23 kg)
+  birbiriyle çelişiyordu; Güneş dinamikte yalnızca ~667 Dünya kütlesi
+  gibi davranıyordu. Artık G SI çapasından türetiliyor (G·M☉ = 20000
+  korunur), Güneş = 1.99×10³⁰ kg.
+- **Gerçek kütle oranları:** Dünya 30, Jüpiter 9534, Satürn 2855 …
+  (eskiden Dünya, Jüpiter'in %60'ı kadardı). Eski kütlelerle 100 000
+  sim-s'lik testte Mars e=0.73'e, Neptün 2500→1136'ya savruluyordu;
+  yeni kütlelerle 400 000 sim-s'de tüm dışmerkezlikler < 0.04.
+- **Ceres** 1030 → 945 (Jüpiter'in kaotik bölgesinin dışına);
+  asteroit kuşağı 850–1000. Merkür e = 0.2056 (gerçek).
+- **Aylar:** gerçek kütle ve gerçek periyot (Ay 27.3 gün; eskiden
+  sözde-kütleyle ~11 saat). Aynı gezegenin ayları arasında Kepler'in
+  3. yasası korunur (Europa/Ganymede/Callisto/Titan yarıçapları buna
+  göre ayarlandı).
+- **Çarpışmalar momentum korur:** meteor, gezegen-gezegen ve kara
+  delik yutmalarında v' = (Mv + m·u)/(M + m); kara deliğin olay ufku
+  kütleyle büyür. Serbest kalan aylara verilen keyfi %15 hız tepmesi
+  kaldırıldı.
+- **Kuşaklar** artık gezegenlerin çekimini hissediyor (eskiden Jüpiter
+  asteroitleri hiç etkilemiyordu) ve alt adımlı simplektik entegrasyonla
+  yüksek zaman hızında kararlı.
+- **Bilgi kartı:** yüzey çekimi / kaçış hızı / boyut fiziksel yarıçapla
+  (görsel 20× büyütme hariç) hesaplanıyor — Dünya 9.82 m/s², 11.2 km/s.
+  Sıkıştırılmış mesafe ve periyotların yanında gerçek değerler de
+  gösteriliyor (ör. Jüpiter "2.97 yıl sim · gerçek 11.86 yıl").
+- Bilinçli olarak korunan basitleştirmeler: sıkıştırılmış yörünge
+  mesafeleri, görselde büyütülmüş cisimler, abartılı ışık hızı
+  (Merkür devinimi, ışık bükülmesi ve zaman genişlemesi gösterileri).
+
 ## v15 — Manyetosferler, güneş fırtınaları, çarpma fiziği (2026-07-16)
 
 - **Manyetosferler:** Dünya/Jüpiter/Satürn'e dipol alan çizgileri (eğik
@@ -11,19 +173,8 @@
 - **Olay geçmişi:** son 3 olay görünür (yeni üstte, eskiler soluk).
 - **Çevrimdışı doğrulandı:** fetch/XHR/modül yok → index.html çift
   tıklayarak sunucusuz çalışır.
-
-## v15 — Manyetosferler, CME ve çarpma etkileri (2026-07-16)
-
-- **Manyetosferler:** Dünya/Jüpiter/Satürn dipol alan çizgileri
-  (r=L·cos²λ), güneş rüzgârıyla basık gündüz + manyeto-kuyruk;
-  anahtarla açılır.
-- **Güneş fırtınaları:** periyodik CME fırlatmaları; hedefe varınca
-  jeomanyetik fırtına — sıkışan parlak alan çizgileri + kutup auroraları
-  (canlı doğrulandı: CME→Satürn zinciri).
-- **Çarpma etkisi:** çarpılan gezegen kütle kazanır, momentum tepmesi
-  alır, yüzeyi közlenir.
-- Olay geçmişi (son 3), iz seyreltme (~6× uzun yaylar), kurulum çökmesi
-  düzeltildi (addMagnetosphere sırası).
+- İz seyreltme (~6× uzun yaylar); kurulum çökmesi düzeltildi
+  (addMagnetosphere sırası).
 
 ## v14 — Sistem boyu beyaz bükülme kafesi (2026-07-11)
 

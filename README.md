@@ -1,20 +1,48 @@
 # Güneş Sistemi Uzay-Zaman Simülasyonu — Genel Görelilik
 
 Güneş'ten Kuiper Kuşağı'na uzanan, uzay-zaman bükülmesini 3 boyutlu gösteren
-interaktif simülasyon. Gezegenler, Ay, yapay uydular, meteorlar ve ışık
+interaktif simülasyon. Gezegenler, aylar, cüce gezegenler, meteorlar ve ışık
 demetlerinin bükülmüş uzay-zamanla nasıl etkileştiğini canlı izleyebilirsiniz.
 
-## Çalıştırma
+> **English:** the app is bilingual (Turkish / English). Use the **EN / TR**
+> button at the right end of the toolbar; the choice is remembered and the
+> system language is detected on first launch.
 
-`index.html` dosyasını çift tıklayarak herhangi bir tarayıcıda açın — internet
-bağlantısı gerekmez (Three.js kütüphanesi `lib/` klasöründe yereldir).
+## Çalıştırma (masaüstü uygulaması)
 
-İsterseniz yerel sunucuyla da açabilirsiniz:
+Kendi penceresinde açılan bir masaüstü uygulamasıdır (Electron).
+
+**Hazır .exe:** `dist\GunesSistemiSimulasyonu.exe` — taşınabilir tek dosya,
+kurulum ve Node.js gerektirmez. Başka bir Windows bilgisayara kopyalanabilir.
+
+**.exe'yi yeniden derlemek:** `derle.bat` dosyasına çift tıklayın (ya da
+`npm run dist:portable`). Yalnızca derleme için [Node.js](https://nodejs.org)
+LTS gerekir.
+
+**Geliştirme (komut satırı):**
 
 ```
-python -m http.server 8123
-# sonra tarayıcıda: http://localhost:8123
+npm install     # yalnızca ilk sefer
+npm start       # uygulamayı aç
+npm run dist    # Windows kurulum sihirbazı (NSIS) üretir
 ```
+
+**Tarayıcıda:** proje klasöründe `python -m http.server 8123` çalıştırıp
+`http://localhost:8123` adresini açın (gerçek foto-dokular yalnızca masaüstü
+uygulamasında indirilir; tarayıcıda prosedürel dokular kullanılır).
+
+Pencere içi kısayollar: **F11** tam ekran · **F12** geliştirici konsolu ·
+**Ctrl+R** yeniden başlat.
+
+### Gerçek gezegen dokuları
+
+İlk açılışta Güneş, gezegenler ve Ay'ın gerçek foto-haritaları
+(solarsystemscope, CC BY 4.0) uygulama tarafından indirilir ve
+`%APPDATA%\gunes-sistemi-simulasyonu\tex-cache` klasörüne kaydedilir;
+sonraki açılışlar internetsiz çalışır. İnternet yoksa prosedürel dokular
+kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
+(taşınabilir .exe'de: exe'nin yanındaki `textures/` klasörü) — ayrıntılar
+`textures/README.txt` içinde.
 
 ## Özellikler
 
@@ -22,18 +50,27 @@ python -m http.server 8123
 - **Güneş + 8 gezegen + Plüton:** Merkür, Venüs, Dünya, Mars, Jüpiter (bantlı),
   Satürn (halkalı), Uranüs, Neptün ve 17° eğik yörüngeli Plüton — Kepler
   yörüngeleri, prosedürel dokular, yörünge kılavuz çemberleri, etiketler.
-- **Asteroit kuşağı** (Mars–Jüpiter arası, 1800 parçacık) ve **Kuiper Kuşağı**
-  (Neptün ötesi, 4500 parçacık) Kepler hızlarıyla döner.
-- **Ay** Dünya'yla birlikte taşınır; **yapay uydular** (İYU, Jeo-Sabit)
-  Dünya-merkezli çerçevede sayısal entegre edilir.
+- **Cüce gezegenler:** Ceres, Plüton, Haumea, Makemake, Eris.
+- **Asteroit kuşağı** (2200 parçacık) ve **Kuiper Kuşağı** (5200 parçacık)
+  gezegenlerin çekimini hisseder (simplektik entegrasyon).
+- **Aylar:** Ay, İo, Europa, Ganymede, Callisto, Titan ve diğerleri — gerçek
+  kütle ve periyot oranlarıyla (Kepler'in 3. yasası korunur).
+- **Tam N-cisim fiziği:** gerçek kütle oranları (G, SI çapasından türetilir);
+  çarpışmalar momentumu korur; manyetosferler, güneş fırtınaları (CME).
 
 ### Uzay-zaman görselleştirmesi
-- **Uzay-zaman kumaşı (gömme diyagramı):** Güneş dev bir kuyu; gezegenler
-  kendi çukurlarını onun yamacında taşır (Φ = −GM/r; renk derinliğe göre).
-- **3B kafes:** Uzayın hacimsel büzülmesi — çizgiler kütlelere doğru çekilir.
-- **Kütleçekim dalgaları (temsilî):** Yakın geçiş ve çarpmalarda yayılan halkalar.
+- **3B uzay-zaman kafesi:** sistemi saran tel kafes kütlelere doğru büzülür;
+  büzülme d' = d²/(κ+d), κ = 2GM/c² (kütleyle orantılı; güçlü kütleler ard
+  arda uygulandığı için çizgiler asla kesişmez, çok büyük κ görsel olarak
+  yumuşak sınırlanır). Parlaklık potansiyel derinliğini (zamanın yavaşlamasını) gösterir.
+  "Gezegen kuyusu abartması" kaydırıcısı: 1× = gerçek oran.
+- **Kütleçekim dalgaları (temsilî):** yakın geçiş ve çarpmalarda ışık hızında
+  yayılan enine gerilme (δy = ½·h·y, genlik 1/r).
 
 ### Genel Görelilik gösterileri
+- **Kara delikler:** olay ufku kütleden (r = 2GM/c²) hesaplanır; gölge
+  (2.6 r), foton halkası ve yığılma diski çizilir; uzay-zaman kafesi ufkun
+  içine girmez, ufuk yüzeyine yığılır.
 - **Merkür'ün enberi devinimi:** Eliptik yörünge + GR 1PN düzeltmesi
   (a = −GM/r²·(1 + 3L²/c²r²)); enberi her turda kayar, pembe iz rozet deseni
   çizer, kayma canlı ölçülür (~+14°/tur, abartılı). Newton'un açıklayamadığı
@@ -42,41 +79,57 @@ python -m http.server 8123
   1919 deneyi. Sapma Newton'un 2 katıdır (α = 4GM/c²b); simülasyonda ölçülen
   16.6°, teorik 16.4° ile uyumludur. Yutulan ışınlar sayılır.
 - **Zaman genişlemesi:** Panel her cismin saatini Dünya yüzeyine kıyaslar
-  (dτ/dt ≈ 1 + Φ/c² − v²/2c²): Güneş yüzeyi ~−5% geri, dış gezegenler ileri;
-  İYU için birikmiş ikiz-saat farkı sayılır.
+  (dτ/dt = √(1 + 2Φ/c²)·√(1 − v²/c²); olay ufkunda saat durur): Güneş yüzeyi geri, dış gezegenler ileri;
+  odaklanılan cismin saatinin Dünya'ya göre birikmiş farkı (ikiz saat) sayılır.
 
 ### Etkileşim
 - **Odak/takip:** Bir gezegene tıklayın ya da "Odak" menüsünden seçin —
   kamera cismi izler, bilgi kartı (yörünge, hız, kütle, saat farkı) açılır.
   İzlerken döndürüp yakınlaşabilirsiniz; **Esc** odağı bırakır.
 - **Meteor gönderme (M):** "Meteor hedefi" menüsünden seçilen cisme (ya da
-  rastgele) öngörülü atış. Çarpma, yakalanma, sapan etkisi (Jüpiter idealdir);
-  ağır meteorlar Dünya uydularının yörüngesini fiilen saptırır.
+  rastgele) öngörülü atış. Çarpma (kütle katımı, momentum tepmesi, yüzey
+  ısınması), yakalanma, sapan etkisi (Jüpiter idealdir).
 - **Cisim editörü:** seçilen yarıçapa (önizleme halkasıyla) yeni gezegen /
   uydu / yıldız / kara delik / meteor ekleme; odaktaki gezegeni türle
   değiştirme (aylar aktarılır); fare ile nişan alıp fırlatma.
 - **Fizik düzenleme:** odaklanılan her cismin kütlesi, yörünge hızı ve
   boyutu fizik kartındaki ⚙ kaydırıcılarla canlı değiştirilebilir.
-- Kaydırıcılar: zaman hızı (8×'e kadar), bükülme şiddeti, kütle abartması,
-  meteor hızı/kütlesi, ekleme yarıçapı.
+- Kaydırıcılar / değer kutuları (SI birimli): zaman hızı, bükülme şiddeti,
+  gezegen kuyusu abartması, meteor hızı/kütlesi, ekleme yarıçapı.
 - Kısayollar: **Boşluk** duraklat · **M** meteor · **L** ışık · **R** kamera ·
-  **Esc** odağı bırak.
-- Uyduları görmek için Dünya'ya odaklanıp yakınlaşın.
+  **F / Shift+F** sonraki / önceki cisim · **Esc** odağı bırak.
+- **Dönüştür:** fizik kartındaki 🪨 / 🪐 / ⭐ / ⚫ düğmeleriyle herhangi bir cisim
+  (kara delik dahil) başka türe çevrilir; kütle ve yarıçap türe göre ayarlanır.
+- Cismin yakınına tıklamak seçmek için yeterli; imleç altında adı görünür.
+  Sol panel ve fizik kartı daraltılabilir.
 
 ## Fizik notları
 
 - Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik
-  için sıkıştırılmış/abartılmıştır (ör. Merkür devinimi ve uyduların bükmesi).
-- Gezegenler analitik Kepler hareketiyle; Merkür, uydular ve meteorlar
-  hız-Verlet entegrasyonuyla; ışık, null jeodezik yaklaşımıyla (2× Newton
-  sapması) hesaplanır. Uydular Dünya-merkezli çerçevede entegre edilir —
-  sıkıştırılmış ölçeğin yapay gelgit kararsızlıkları bilinçli olarak dışlanır.
+  için sıkıştırılmış/abartılmıştır (ör. Merkür devinimi, ışık bükülmesi);
+  kütle oranları ise gerçektir. Bilgi kartı gerçek değerleri de gösterir.
+- Gezegenler ve eklenen cisimler N-cisim (hız-Verlet) entegrasyonuyla, aylar
+  ebeveyn gezegene göre Kepler hareketiyle, ışık null jeodezik yaklaşımıyla
+  (2× Newton sapması) hesaplanır.
+
+## Performans ve güvenlik (v18)
+
+- Küre LOD (uzakta düşük, yakında yüksek ayrıntı), indeksli kafes geometrisi,
+  düz dizili parçacık fiziği → sahne üçgenleri −83%, kare başı JS ~yarıya indi.
+- Yavaş yüksek-DPI ekranlarda çözünürlük otomatik 1× piksel oranına iner.
+- Masaüstü uygulaması `app://` protokolüyle, sandbox ve CSP altında çalışır;
+  webSecurity açıktır, harici gezinme engellidir.
 
 ## Dosya yapısı
 
 ```
-index.html      Arayüz (Türkçe), panel ve yardım metinleri
-js/main.js      Fizik + Three.js görselleştirme
-lib/            Three.js r128 + OrbitControls (yerel, çevrimdışı)
-CHANGELOG.md    Sürüm geçmişi ve tarama bulguları
+index.html          Arayüz, panel ve yardım metinleri (Türkçe kaynak)
+js/i18n.js          Dil desteği (TR/EN): sözlük, dinamik çeviri, EN yardım
+js/main.js          Fizik + Three.js görselleştirme
+lib/                Three.js r128 + OrbitControls (yerel, çevrimdışı)
+textures/           Yerel gerçek dokular (Dünya, Samanyolu) + README
+main.electron.js    Electron ana süreci (app:// protokolü, doku önbelleği)
+derle.bat           Taşınabilir tek dosya .exe derleyici
+dist/               Derlenmiş .exe
+CHANGELOG.md        Sürüm geçmişi, tarama bulguları ve ölçümler
 ```

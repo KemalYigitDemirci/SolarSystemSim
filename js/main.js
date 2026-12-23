@@ -6,29 +6,63 @@
 
 (function () {
   "use strict";
+  // dil: js/i18n.js yüklüyse metin çevirici, değilse aynen döndür
+  var T = (window.I18N && window.I18N.t) || function (s) { return s; };
+
+  // WebGL yoksa (eski sürücü / devre dışı donanım hızlandırma) boş siyah
+  // ekran yerine anlaşılır bir mesaj göster (v18).
+  function fatal(msg) {
+    var d = document.createElement("div");
+    d.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;" +
+      "color:#dfe7ff;font:16px 'Segoe UI',sans-serif;text-align:center;padding:24px;background:#04060d;z-index:99";
+    d.innerHTML = msg;
+    document.body.appendChild(d);
+  }
+  if (typeof THREE === "undefined") { fatal("Three.js yüklenemedi (lib/three.min.js eksik)."); return; }
+  try {
+    var _probe = document.createElement("canvas");
+    if (!(_probe.getContext("webgl2") || _probe.getContext("webgl"))) throw new Error("no webgl");
+  } catch (e) {
+    fatal("<div><b>WebGL kullanılamıyor.</b><br><br>Ekran kartı sürücünüzü güncelleyin ya da tarayıcı/uygulama " +
+      "ayarlarında donanım hızlandırmayı açın.</div>");
+    return;
+  }
 
   // ---------- Temel sabitler (simülasyon birimleri, G = 1) ----------
   // 10× ölçek: mesafeler ×10, cisim yarıçapları ×3, hız türü sabitler
   // ÷√10 (kendine-benzer Kepler ölçeklemesi — periyot ×31.6, SI çapası korunur)
-  var G = 1;
-  var M_SUN = 20000;
-  var R_SUN = 27;
+  // G ve M_SUN aşağıda SI çapasından türetilir (G·M_SUN = 20000 korunur)
+  var G, M_SUN;
+  var R_SUN = 55;   // gerçek oran: Güneş yarıçapı ≈ 109 Dünya, ≈ 10 Jüpiter
   var C_LIGHT = 63;    // fotonlar ve zaman genişlemesi için (abartılı küçük)
   var C_PREC = 120;    // Merkür devinimi için ayrı abartı katsayısı
   var WORLD_LIMIT = 8000;
   var SPAWN_R = 3300;
 
   // ---------- SI birim dönüşümü ----------
-  // Çapa: Dünya. 30 sim-kütle = 5.97e24 kg; 58 birim = 1 AU; Dünya
-  // periyodu (≈19.6 sim-s) = 1 yıl. Bu çapayla Dünya'nın yörünge hızı
+  // Çapa: Dünya. 30 sim-kütle = 5.972e24 kg; 580 birim = 1 AU; Dünya
+  // periyodu (621 sim-s) = 1 yıl. Bu çapayla Dünya'nın yörünge hızı
   // kendiliğinden gerçek değerine (29.8 km/s) düşer.
+  // FİZİK DÜZELTMESİ (v16): eskiden G = 1 alınıp kütle birimi ayrıca
+  // 1.99e23 kg seçiliyordu; bu ikisi birbiriyle çelişiyordu (G_SI'yı
+  // vermiyordu) ve Güneş 667 Dünya kütlesi gibi davranıyordu. Artık G
+  // birimlerden türetilir: tüm kütleler gerçek oranlarındadır.
   var SI = {
-    M: 1.99e23,   // kg / sim-kütle
+    M: 5.972e24 / 30, // kg / sim-kütle (Dünya = 30)
     L: 2.58e8,    // m / birim (580 birim = 1 AU)
     T: 50825,     // s / sim-saniye (Dünya periyodu 621 sim-s = 1 yıl)
     G: 6.674e-11
   };
   SI.V = SI.L / SI.T;            // m/s / (birim/s)
+  G = SI.G * SI.M * SI.T * SI.T / Math.pow(SI.L, 3); // ≈ 0.002 (sim birimi)
+  M_SUN = 20000 / G;             // ≈ 1.0e7 sim-kütle = 1.99e30 kg (gerçek Güneş)
+  var M_SUN0 = M_SUN;            // başlangıç Güneş kütlesi (birim olarak sabit)
+  // Cisim yarıçapları görünürlük için büyütülmüştür (Güneş ve gezegenler
+  // ≈ 20.3×). Yüzey çekimi, kaçış hızı gibi SI değerleri fiziksel yarıçapla
+  // hesaplanır: fiziksel R = görsel R / büyütme.
+  var R_VIS = 20.3;
+  function visOf(b) { return (b && b.vis) || R_VIS; }
+  function physR(b) { return b.R / visOf(b); }
   SI.E = SI.M * SI.V * SI.V;     // J / sim-enerji
 
   var SUP = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
@@ -60,16 +94,51 @@
     return (s / (365.25 * 86400)).toFixed(2) + " yıl";
   }
 
-  // EARTH_MASS: uydu/ay yörünge hızları için sözde-kütle (görsel canlılık);
-  // gezegenlerin DİNAMİK kütleleri artık gerçekçi oranlara yakındır (~10-30×
-  // gerçek oran) — tam N-cisim kuplajının kararlı kalabilmesinin tek yolu bu.
+  // ---------- Kütle birimleri (Ay / Dünya / Güneş / Kara delik) ----------
+  var KG_AY = 7.342e22, KG_DUNYA = 5.972e24, KG_GUNES = 1.989e30, KG_BH = 1.989e31; // 1 kara delik = 10 M☉
+  var MASS_UNITS = { kg: 1, ay: KG_AY, dunya: KG_DUNYA, gunes: KG_GUNES, bh: KG_BH };
+  // en uygun birimi seçip kg karşılığıyla birlikte yazar
+  function fmtMassUnit(simM) {
+    var kg = simM * SI.M, u, n;
+    if (kg >= 0.5 * KG_BH) { u = KG_BH; n = "kara delik"; }
+    else if (kg >= 0.5 * KG_GUNES) { u = KG_GUNES; n = "Güneş"; }
+    else if (kg >= 0.5 * KG_DUNYA) { u = KG_DUNYA; n = "Dünya"; }
+    else { u = KG_AY; n = "Ay"; }
+    return (kg / u).toFixed(2) + " " + n + " · " + fmtExp(kg, "kg");
+  }
+
+  // ---------- Zaman hızı: simüle edilen süre / gerçek saniye ----------
+  function fmtRate(scale) {
+    var r = scale * SI.T; // gerçek-zaman saniyesi / gerçek saniye
+    if (r <= 0) return T("durdu");
+    var v, u;
+    if (r < 1) { v = r / 0.01; u = "salise"; }
+    else if (r < 60) { v = r; u = "saniye"; }
+    else if (r < 3600) { v = r / 60; u = "dakika"; }
+    else if (r < 86400) { v = r / 3600; u = "saat"; }
+    else if (r < 2629800) { v = r / 86400; u = "gün"; }
+    else if (r < 31557600) { v = r / 2629800; u = "ay"; }
+    else { v = r / 31557600; u = "yıl"; }
+    return T((v >= 100 ? v.toFixed(0) : v.toFixed(1)) + " " + u + "/sn");
+  }
+
+  // ---------- Takvim: 1 Ocak 2026'dan itibaren ----------
+  var SIM_EPOCH = Date.UTC(2026, 0, 1, 0, 0, 0);
+  function fmtDate(simT) {
+    var d = new Date(SIM_EPOCH + simT * SI.T * 1000), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return p(d.getUTCDate()) + "." + p(d.getUTCMonth() + 1) + "." + d.getUTCFullYear() +
+           " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes());
+  }
+
+  // EARTH_MASS: (kaldırılmış) yapay uydu kodunun sözde-kütlesi; gezegen ve
+  // ayların DİNAMİK kütleleri gerçek oranlardadır (Dünya = 30 sim-kütle).
   var EARTH_MASS = 32400, EARTH_RADIUS = 4.8; // sözde-kütle ×27 (uydu hızları ölçekle korunur)
 
   // ---------- Ayarlar ----------
   var settings = {
     timeScale: 1.0,
     warp: 1.0,
-    massEx: 3.0,
+    massEx: 100,      // gezegen/ay kuyularının görsel abartması (1 = gerçek oran)
     meteorSpeed: 12,
     meteorMass: 15,
     addRadius: 900,
@@ -92,10 +161,12 @@
   var scene = new THREE.Scene();
   // uzak kafes duvarları sisle solar: derinlik algısı + görsel sadelik
   scene.fog = new THREE.Fog(0x04060d, 5000, 20000);
-  var camera = new THREE.PerspectiveCamera(55, viewW() / viewH(), 1, 120000);
-  camera.position.set(3000, 1700, 3000);
+  // near çok küçük (0.01) → en küçük aya kadar yakınlaşma; far çok büyük.
+  // Bu geniş aralıkta z-savaşını önlemek için logaritmik derinlik tamponu.
+  var camera = new THREE.PerspectiveCamera(55, viewW() / viewH(), 0.01, 160000);
+  camera.position.set(3350, 1700, 2600); // v18.1: tam köşegen değil → kafes çizgileri ekran ortasında üst üste binmez
 
-  var renderer = new THREE.WebGLRenderer({ antialias: true });
+  var renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
   renderer.setSize(viewW(), viewH());
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   // sinemasal renk: sRGB çıkış + ACES ton eşleme
@@ -103,6 +174,13 @@
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.22;
   document.body.appendChild(renderer.domElement);
+  // GPU sürücüsü sıfırlanırsa (uyku, sürücü güncellemesi) bağlam kaybolur:
+  // çizimi durdur, bağlam dönünce sayfayı temiz yeniden yükle (v18).
+  var contextLost = false;
+  renderer.domElement.addEventListener("webglcontextlost", function (e) {
+    e.preventDefault(); contextLost = true;
+  });
+  renderer.domElement.addEventListener("webglcontextrestored", function () { location.reload(); });
 
   // tuval dokuları için sRGB kodlamalı yardımcı
   function ctex(c) {
@@ -114,8 +192,8 @@
   var controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.maxDistance = 18000;
-  controls.minDistance = 30;
+  controls.maxDistance = 40000;
+  controls.minDistance = 0.03;   // en küçük aya bile burnunu sokabilirsin
 
   scene.add(new THREE.AmbientLight(0x445577, 0.55));
   var sunLight = new THREE.PointLight(0xfff2d0, 1.5, 0, 2);
@@ -153,92 +231,255 @@
     layer(3500, 0.9, 0.5);  // soluk derin alan
   })();
 
-  // ---------- Prosedürel dokular ----------
-  function makeRockyTexture(base, spot, nSpots) {
-    var c = document.createElement("canvas"); c.width = 256; c.height = 128;
-    var x = c.getContext("2d");
-    x.fillStyle = base; x.fillRect(0, 0, 256, 128);
-    x.fillStyle = spot;
-    for (var i = 0; i < nSpots; i++) {
-      x.globalAlpha = 0.15 + Math.random() * 0.35;
+  // ---------- Prosedürel dokular (yüksek çözünürlük) ----------
+  var MAX_ANISO = (function () { try { return renderer.capabilities.getMaxAnisotropy(); } catch (e) { return 8; } })();
+  function finishTex(c) { var t = ctex(c); t.anisotropy = MAX_ANISO; return t; }
+
+  // ---------- Geometri LOD (v18) ----------
+  // Uzaktaki küreler ekranda birkaç piksel kaplar; 96×64'lük (12 288 üçgen)
+  // ağ yerine 32×24'lük düşük ayrıntılı ağla çizilir. Ekran yarıçapı eşiği
+  // aşınca yüksek ayrıntıya geçer (yakın plan görünümü değişmez).
+  function attachLOD(mesh, R, lw, lh) {
+    mesh.userData.lod = { hi: mesh.geometry, lo: new THREE.SphereGeometry(R, lw, lh) };
+    mesh.geometry = mesh.userData.lod.lo;
+    return mesh;
+  }
+  var LOD_PX = 48, _lodK = 1;
+  function refreshLodK() { _lodK = (viewH() / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); }
+  refreshLodK();
+  function applyLOD(b) {
+    var L = b.mesh && b.mesh.userData.lod; if (!L) return;
+    var d = camera.position.distanceTo(b.pos);
+    var g = (b.R || 1) * _lodK > LOD_PX * d ? L.hi : L.lo;
+    if (b.mesh.geometry !== g) b.mesh.geometry = g;
+  }
+
+  // ---------- Gerçek foto-doku yükleyici ----------
+  // textures/<key>.jpg|png varsa (gerçek NASA/teleskop equirectangular haritası)
+  // onu kullanır; yoksa prosedürel dokuya düşer. Dünya (NASA Blue Marble) gömülü
+  // gelir. Kullanıcı textures/ klasörüne mars.jpg, jupiter.jpg … bırakınca otomatik
+  // devreye girer (textures/README.txt'e bakın).
+  var TEX_BASE = "textures/";
+  var texLoader = new THREE.TextureLoader();
+  var TEX_SLUG = {
+    "Güneş": "sun", "Merkür": "mercury", "Venüs": "venus", "Dünya": "earth",
+    "Mars": "mars", "Ceres": "ceres", "Jüpiter": "jupiter", "Satürn": "saturn",
+    "Uranüs": "uranus", "Neptün": "neptune", "Plüton": "pluto", "Haumea": "haumea",
+    "Makemake": "makemake", "Eris": "eris",
+    "Ay": "moon", "İo": "io", "Europa": "europa", "Ganymede": "ganymede",
+    "Callisto": "callisto", "Titan": "titan", "Enceladus": "enceladus",
+    "Triton": "triton", "Charon": "charon"
+  };
+  // Uzak gerçek foto-harita kaynağı (solarsystemscope — gerçek NASA türevi
+  // equirectangular haritalar). Çalışma anında kullanıcının bilgisayarından
+  // indirilir. Yerel textures/<key>.jpg varsa o öncelikli (çevrimdışı / özel).
+  var SS = "https://www.solarsystemscope.com/textures/download/";
+  var REMOTE_TEX = {
+    sun: SS + "2k_sun.jpg",
+    mercury: SS + "2k_mercury.jpg",
+    venus: SS + "2k_venus_atmosphere.jpg",
+    earth: SS + "2k_earth_daymap.jpg",
+    mars: SS + "2k_mars.jpg",
+    jupiter: SS + "2k_jupiter.jpg",
+    saturn: SS + "2k_saturn.jpg",
+    uranus: SS + "2k_uranus.jpg",
+    neptune: SS + "2k_neptune.jpg",
+    moon: SS + "2k_moon.jpg",
+    ceres: SS + "2k_ceres_fictional.jpg",
+    eris: SS + "2k_eris_fictional.jpg",
+    haumea: SS + "2k_haumea_fictional.jpg",
+    makemake: SS + "2k_makemake_fictional.jpg"
+  };
+  var IS_APP = location.protocol === "app:";
+  texLoader.setCrossOrigin("anonymous");
+  function applyRealTexture(name, material, opts) {
+    var key = TEX_SLUG[name]; if (!key) return;
+    opts = opts || {};
+    // önce yerel dosyalar (çevrimdışı/özel), sonra uzak gerçek foto, sonra prosedürel
+    var cands = [TEX_BASE + key + ".jpg", TEX_BASE + key + ".png"];
+    // Uzak harita yalnızca masaüstü uygulamasında (app:// protokolü) istenir:
+    // ana süreç onu indirir, diske önbellekler (sonraki açılışlar çevrimdışı)
+    // ve aynı kökenden sunar — webSecurity kapatılmadan. Tarayıcıda / file://
+    // altında kaynak CORS başlığı göndermediği için istek zaten başarısız
+    // olurdu; konsolu 14 CORS hatasıyla doldurmamak için hiç denenmez (v18).
+    if (REMOTE_TEX[key] && IS_APP) cands.push("app://tex-cache/" + REMOTE_TEX[key].split("/").pop());
+    var i = 0;
+    (function tryNext() {
+      if (i >= cands.length) return;
+      var url = cands[i++];
+      texLoader.load(url, function (t) {
+        t.encoding = THREE.sRGBEncoding; t.anisotropy = MAX_ANISO;
+        material.map = t;
+        if (opts.bump !== false) material.bumpMap = t; // gerçek harita hem renk hem kabartma
+        if (opts.sun) t.wrapS = THREE.RepeatWrapping;
+        material.needsUpdate = true;
+      }, undefined, tryNext);
+    })();
+    if (key === "earth") {
+      // gerçek yükseklik haritasından kabartma (Blue Marble ile birlikte)
+      texLoader.load(TEX_BASE + "earth_bump.png", function (t) {
+        material.bumpMap = t; material.bumpScale = Math.max(material.bumpScale || 0.03, 0.04);
+        material.needsUpdate = true;
+      });
+    }
+  }
+
+  // Gerçek Samanyolu arka planı (varsa) — NASA yıldız gökyüzü
+  texLoader.load(TEX_BASE + "milkyway.png", function (t) {
+    t.mapping = THREE.EquirectangularReflectionMapping;
+    t.encoding = THREE.sRGBEncoding;
+    scene.background = t;
+  });
+  // ince tane katmanı (yüzey pürüzü hissi)
+  function grain(x, W, H, n, alpha, colFn) {
+    for (var i = 0; i < n; i++) {
+      x.globalAlpha = alpha * (0.3 + Math.random() * 0.7);
+      x.fillStyle = colFn();
       x.beginPath();
-      x.ellipse(Math.random() * 256, Math.random() * 128,
-                2 + Math.random() * 14, 2 + Math.random() * 7,
-                Math.random() * Math.PI, 0, Math.PI * 2);
+      x.arc(Math.random() * W, Math.random() * H, 0.5 + Math.random() * 2.5, 0, 6.283);
       x.fill();
     }
     x.globalAlpha = 1;
-    return ctex(c);
+  }
+  // renk tonunu hafif kaydır (varyasyon için)
+  function jitterCol(hex, d) {
+    var n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    var f = function (v) { return Math.max(0, Math.min(255, Math.round(v + (Math.random() * 2 - 1) * d))); };
+    return "rgb(" + f(r) + "," + f(g) + "," + f(b) + ")";
+  }
+
+  function makeRockyTexture(base, spot, nSpots) {
+    var W = 1024, H = 512;
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
+    var x = c.getContext("2d");
+    x.fillStyle = base; x.fillRect(0, 0, W, H);
+    // geniş bölgeler (maria / kıtalar) — çok katmanlı, tonu titreşimli
+    for (var i = 0; i < nSpots * 2; i++) {
+      x.globalAlpha = 0.06 + Math.random() * 0.22;
+      x.fillStyle = Math.random() < 0.5 ? jitterCol(spot, 22) : jitterCol(base, 18);
+      x.beginPath();
+      x.ellipse(Math.random() * W, Math.random() * H,
+                4 + Math.random() * 70, 4 + Math.random() * 34,
+                Math.random() * Math.PI, 0, 6.283);
+      x.fill();
+    }
+    x.globalAlpha = 1;
+    // kraterler: koyu çukur + parlak kenar (kabartma hissi)
+    var nCr = Math.floor(nSpots * 0.9);
+    for (var k = 0; k < nCr; k++) {
+      var cx = Math.random() * W, cy = Math.random() * H, cr = 2 + Math.random() * 16;
+      x.globalAlpha = 0.18; x.fillStyle = "rgba(0,0,0,0.6)";
+      x.beginPath(); x.arc(cx, cy, cr, 0, 6.283); x.fill();
+      x.globalAlpha = 0.22; x.strokeStyle = "rgba(255,255,255,0.7)"; x.lineWidth = 1.2;
+      x.beginPath(); x.arc(cx - cr * 0.15, cy - cr * 0.15, cr * 0.95, 0, 6.283); x.stroke();
+    }
+    x.globalAlpha = 1;
+    grain(x, W, H, 4200, 0.05, function () { return Math.random() < 0.5 ? spot : base; });
+    return finishTex(c);
   }
 
   function makeBandedTexture(colors) {
-    var c = document.createElement("canvas"); c.width = 256; c.height = 128;
+    var W = 1024, H = 512;
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
     var x = c.getContext("2d");
-    var bandH = 128 / colors.length;
-    for (var i = 0; i < colors.length; i++) {
-      x.fillStyle = colors[i];
-      x.fillRect(0, i * bandH, 256, bandH + 1);
-    }
-    // bant sınırlarına hafif dalga
-    x.globalAlpha = 0.25;
-    for (var j = 0; j < 40; j++) {
-      x.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+    // yumuşak geçişli bantlar (gradyan)
+    var g = x.createLinearGradient(0, 0, 0, H);
+    for (var i = 0; i < colors.length; i++) g.addColorStop(i / (colors.length - 1), colors[i]);
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    // türbülanslı akıntı iplikleri (bant boyunca yatay çekilmiş elipsler)
+    for (var j = 0; j < 260; j++) {
+      x.globalAlpha = 0.05 + Math.random() * 0.18;
+      x.fillStyle = jitterCol(colors[Math.floor(Math.random() * colors.length)], 20);
+      var yy = Math.random() * H;
       x.beginPath();
-      x.ellipse(Math.random() * 256, Math.random() * 128, 10 + Math.random() * 25, 2 + Math.random() * 3, 0, 0, Math.PI * 2);
+      x.ellipse(Math.random() * W, yy, 20 + Math.random() * 90, 1.5 + Math.random() * 5, 0, 0, 6.283);
       x.fill();
     }
     x.globalAlpha = 1;
-    return ctex(c);
+    // Büyük Kırmızı Leke tarzı girdap
+    x.globalAlpha = 0.5; x.fillStyle = "rgba(180,90,60,0.6)";
+    x.beginPath(); x.ellipse(W * 0.66, H * 0.62, 42, 24, 0, 0, 6.283); x.fill();
+    x.globalAlpha = 1;
+    grain(x, W, H, 2500, 0.04, function () { return colors[Math.floor(Math.random() * colors.length)]; });
+    return finishTex(c);
   }
 
   function makeEarthTexture() {
-    var c = document.createElement("canvas"); c.width = 512; c.height = 256;
+    var W = 2048, H = 1024;
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
     var x = c.getContext("2d");
-    x.fillStyle = "#1a4d8f"; x.fillRect(0, 0, 512, 256);
-    for (var i = 0; i < 90; i++) {
-      x.fillStyle = Math.random() < 0.75 ? "#2e7d43" : "#8a6d3b";
+    // okyanus gradyanı (derin → sığ)
+    var og = x.createLinearGradient(0, 0, 0, H);
+    og.addColorStop(0, "#0f3c78"); og.addColorStop(0.5, "#1a58a8"); og.addColorStop(1, "#0f3c78");
+    x.fillStyle = og; x.fillRect(0, 0, W, H);
+    // kıtalar: çok katmanlı yeşil/kahve kümeler
+    for (var i = 0; i < 260; i++) {
+      var land = Math.random() < 0.7;
+      x.globalAlpha = 0.5 + Math.random() * 0.5;
+      x.fillStyle = land ? jitterCol("#2e7d43", 30) : jitterCol("#8a6d3b", 30);
       x.beginPath();
-      x.ellipse(Math.random() * 512, 40 + Math.random() * 176,
-                8 + Math.random() * 40, 5 + Math.random() * 18,
-                Math.random() * Math.PI, 0, Math.PI * 2);
+      x.ellipse(Math.random() * W, 90 + Math.random() * (H - 180),
+                12 + Math.random() * 80, 8 + Math.random() * 40,
+                Math.random() * Math.PI, 0, 6.283);
       x.fill();
     }
-    x.fillStyle = "rgba(240,248,255,0.9)";
-    x.fillRect(0, 0, 512, 14); x.fillRect(0, 242, 512, 14);
-    x.fillStyle = "rgba(255,255,255,0.25)";
-    for (var j = 0; j < 60; j++) {
-      x.beginPath();
-      x.ellipse(Math.random() * 512, Math.random() * 256, 10 + Math.random() * 30, 3 + Math.random() * 6, 0, 0, Math.PI * 2);
-      x.fill();
+    // yeşil→kahve→kar yükseklik tonlaması
+    x.globalAlpha = 0.35;
+    for (var m = 0; m < 120; m++) {
+      x.fillStyle = jitterCol("#c9b48a", 20);
+      x.beginPath(); x.ellipse(Math.random() * W, 120 + Math.random() * (H - 240), 6 + Math.random() * 22, 4 + Math.random() * 10, 0, 0, 6.283); x.fill();
     }
-    return ctex(c);
-  }
-
-  function makeSunTexture() {
-    var c = document.createElement("canvas"); c.width = 256; c.height = 128;
-    var x = c.getContext("2d");
-    x.fillStyle = "#ffcc44"; x.fillRect(0, 0, 256, 128);
-    for (var i = 0; i < 80; i++) {
-      x.fillStyle = Math.random() < 0.5 ? "#ffe080" : "#ff9922";
-      x.globalAlpha = 0.3;
+    x.globalAlpha = 1;
+    // kutup buzulları
+    var ice = x.createLinearGradient(0, 0, 0, H);
+    x.fillStyle = "rgba(245,250,255,0.95)";
+    x.fillRect(0, 0, W, 46); x.fillRect(0, H - 46, W, 46);
+    x.globalAlpha = 0.6;
+    for (var p = 0; p < 40; p++) { x.beginPath(); x.ellipse(Math.random() * W, Math.random() < 0.5 ? 40 + Math.random() * 30 : H - 40 - Math.random() * 30, 20 + Math.random() * 40, 6 + Math.random() * 10, 0, 0, 6.283); x.fill(); }
+    x.globalAlpha = 1;
+    // bulut örtüsü (beyaz burgular)
+    x.fillStyle = "rgba(255,255,255,0.5)";
+    for (var j = 0; j < 160; j++) {
+      x.globalAlpha = 0.12 + Math.random() * 0.3;
       x.beginPath();
-      x.arc(Math.random() * 256, Math.random() * 128, 3 + Math.random() * 15, 0, Math.PI * 2);
+      x.ellipse(Math.random() * W, Math.random() * H, 14 + Math.random() * 60, 5 + Math.random() * 14, Math.random() * Math.PI, 0, 6.283);
       x.fill();
     }
     x.globalAlpha = 1;
-    var t = ctex(c);
-    t.wrapS = THREE.RepeatWrapping; // yüzey akış animasyonu için
+    return finishTex(c);
+  }
+
+  function makeSunTexture() {
+    var W = 1024, H = 512;
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
+    var x = c.getContext("2d");
+    var g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#ff9c2a"); g.addColorStop(0.5, "#ffd24a"); g.addColorStop(1, "#ff9c2a");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    // granülasyon
+    for (var i = 0; i < 1400; i++) {
+      x.globalAlpha = 0.18 + Math.random() * 0.3;
+      x.fillStyle = Math.random() < 0.5 ? "#ffe89a" : "#ff7a12";
+      x.beginPath(); x.arc(Math.random() * W, Math.random() * H, 2 + Math.random() * 16, 0, 6.283); x.fill();
+    }
+    // güneş lekeleri
+    x.globalAlpha = 0.5; x.fillStyle = "#7a3a00";
+    for (var s = 0; s < 10; s++) { x.beginPath(); x.arc(Math.random() * W, Math.random() * H, 6 + Math.random() * 20, 0, 6.283); x.fill(); }
+    x.globalAlpha = 1;
+    var t = finishTex(c);
+    t.wrapS = THREE.RepeatWrapping;
     return t;
   }
 
   function makeTextSprite(text, color, w, h) {
-    var c = document.createElement("canvas"); c.width = 256; c.height = 64;
+    text = T(text);
+    var c = document.createElement("canvas"); c.width = 512; c.height = 128;
     var x = c.getContext("2d");
-    x.font = "bold 34px Segoe UI, sans-serif";
+    x.font = "bold 68px Segoe UI, sans-serif";
     x.textAlign = "center"; x.textBaseline = "middle";
-    x.shadowColor = "rgba(0,0,0,0.9)"; x.shadowBlur = 8;
+    x.shadowColor = "rgba(0,0,0,0.9)"; x.shadowBlur = 16;
     x.fillStyle = color || "#cfe3ff";
-    x.fillText(text, 128, 32);
+    x.fillText(text, 256, 64);
     var m = new THREE.SpriteMaterial({ map: ctex(c), transparent: true, depthWrite: false, fog: false });
     var s = new THREE.Sprite(m);
     s.scale.set(w || 8, h || 2, 1);
@@ -309,7 +550,7 @@
   var sunBody = {
     name: "Güneş",
     pos: new THREE.Vector3(0, 0, 0),
-    m: M_SUN, R: R_SUN,
+    m: M_SUN, R: R_SUN, R0: R_SUN, vis: R_SUN * SI.L / 6.957e8,
     gridSoft: 18,
     gridMass: function () { return 4000; },
     mesh: new THREE.Mesh(
@@ -320,13 +561,19 @@
       this.mesh.rotation.y = t * 0.06;
       this.mesh.material.map.offset.x = t * 0.006; // kaynayan yüzey akışı
       // korona nabzı + parlama
-      var f = 1 + flare * 1.4;
-      if (sunGlow) sunGlow.scale.setScalar((140 + Math.sin(t * 1.7) * 9) * f);
-      if (sunHalo) sunHalo.scale.setScalar((260 + Math.sin(t * 0.9 + 1) * 16) * f);
+      var f = (1 + flare * 1.4) * (this.R / 55);
+      var gS = (140 + Math.sin(t * 1.7) * 9) * f, hS = (260 + Math.sin(t * 0.9 + 1) * 16) * f;
+      // v18.1: kamera koronanın içine girince toplamalı parıltı tüm ekranı
+      // sarıya boyuyordu (Güneş'e odakta yüzey hiç görünmüyordu). Parıltı,
+      // kamera uzaklığı / sprite boyu oranıyla yumuşakça söner.
+      var cd = camera.position.distanceTo(this.pos);
+      if (sunGlow) { sunGlow.scale.setScalar(gS); sunGlow.material.opacity = glowFade(cd / gS); }
+      if (sunHalo) { sunHalo.scale.setScalar(hS); sunHalo.material.opacity = 0.8 * glowFade(cd / hS); }
       sunLight.intensity = 1.5 * (1 + flare * 1.8);
     }
   };
   scene.add(sunBody.mesh);
+  applyRealTexture("Güneş", sunBody.mesh.material, { sun: true, bump: false }); // gerçek Güneş haritası varsa
   // parıltı: iç korona + geniş soluk hale
   function makeGlowSprite(inner, mid, outer, scale, opacity) {
     var c = document.createElement("canvas"); c.width = 128; c.height = 128;
@@ -343,6 +590,7 @@
     sp.scale.setScalar(scale);
     return sp;
   }
+  function glowFade(k) { var x = Math.min(1, Math.max(0, (k - 0.8) / 2.2)); return x * x * (3 - 2 * x); }
   var sunGlow = makeGlowSprite("rgba(255,230,150,0.9)", "rgba(255,170,60,0.35)", "rgba(255,120,30,0)", 140);
   var sunHalo = makeGlowSprite("rgba(255,200,120,0.25)", "rgba(255,150,60,0.08)", "rgba(255,120,30,0)", 260, 0.8);
   scene.add(sunGlow, sunHalo);
@@ -375,38 +623,43 @@
   // ---------- Gezegenler ----------
   // r: yörünge yarıçapı, R: gezegen yarıçapı, m: dinamik kütle,
   // gm/gs: ızgara görsel kütlesi ve yumuşatması, dat: Türkçe -e hali
-  // m: dinamik kütle (gerçek oranların ~10-30 katı — tam kuplaj kararlılığı),
-  // gm: ızgara kuyusu görsel kütlesi (kasıtlı abartılı), moonM: ayların
-  // yörünge hızı için sözde-kütle (analitik aylar canlı dönsün diye)
+  // m: dinamik kütle — GERÇEK oranlarda (Dünya = 30, Jüpiter = 9534,
+  // Güneş ≈ 1.0e7). Eski abartılı kütlelerde (Dünya Jüpiter'in %60'ı!)
+  // iç gezegenler birkaç yüz turda birbirinin yörüngesini bozuyordu.
+  // gm: ızgara kuyusu görsel kütlesi (kasıtlı abartılı, yalnız görsel).
+  // Rkm/aAU/Treal: gerçek yarıçap, yörünge (AU) ve periyot (yıl) — kartta
+  // sıkıştırılmış simülasyon değerinin yanında gösterilir.
+  // R değerleri Güneş'e (R_SUN=55) gerçek oranıyla ölçekli: Dünya ≈ 0.50,
+  // Jüpiter ≈ 5.5, Satürn ≈ 4.6. Küçük cüceler görülebilirlik için ~0.2 tabanlı.
   var planetDefs = [
-    { name: "Merkür", dat: "Merkür'e", r: 210, R: 2.1, m: 3,  gm: 60,  gs: 3.0, phase: 0.5,
-      tex: function () { return makeRockyTexture("#8a8078", "#5a524c", 90); }, numeric: true, ecc: 0.35 },
-    { name: "Venüs",  dat: "Venüs'e",  r: 400, R: 4.5, m: 25, gm: 260, gs: 5.4, phase: 2.2,
+    { name: "Merkür", dat: "Merkür'e", r: 210, R: 0.25, m: 1.66, Rkm: 2440, aAU: 0.387, Treal: 0.241,  gm: 60,  gs: 3.0, phase: 0.5,
+      tex: function () { return makeRockyTexture("#8a8078", "#5a524c", 90); }, numeric: true, ecc: 0.2056 },
+    { name: "Venüs",  dat: "Venüs'e",  r: 400, R: 0.48, m: 24.45, Rkm: 6052, aAU: 0.723, Treal: 0.615, gm: 260, gs: 5.4, phase: 2.2,
       tex: function () { return makeRockyTexture("#d8b878", "#c09858", 50); } },
-    { name: "Dünya",  dat: "Dünya'ya", r: 580, R: EARTH_RADIUS, m: 30, gm: 300, gs: 5.7, phase: 4.0,
-      tex: makeEarthTexture, spin: 0.6, moonM: EARTH_MASS },
-    { name: "Mars",   dat: "Mars'a",   r: 800, R: 3.3, m: 5, gm: 120, gs: 3.9, phase: 1.2,
+    { name: "Dünya",  dat: "Dünya'ya", r: 580, R: 0.50, m: 30, Rkm: 6371, aAU: 1.0, Treal: 1.0, gm: 300, gs: 5.7, phase: 4.0,
+      tex: makeEarthTexture, spin: 0.6 },
+    { name: "Mars",   dat: "Mars'a",   r: 800, R: 0.27, m: 3.21, Rkm: 3390, aAU: 1.524, Treal: 1.881, gm: 120, gs: 3.9, phase: 1.2,
       tex: function () { return makeRockyTexture("#b5623a", "#7a3c22", 80); } },
     // Ceres: asteroit kuşağının cüce gezegeni
-    { name: "Ceres",  dat: "Ceres'e",  r: 1030, R: 1.5, m: 0.5, gm: 30, gs: 2.0, phase: 2.9, inc: 10,
+    { name: "Ceres",  dat: "Ceres'e",  r: 945, R: 0.18, m: 0.0047, Rkm: 473, aAU: 2.77, Treal: 4.6, gm: 30, gs: 2.0, phase: 2.9, inc: 10,
       tex: function () { return makeRockyTexture("#a09888", "#787060", 70); } },
-    { name: "Jüpiter", dat: "Jüpiter'e", r: 1200, R: 15.6, m: 50, gm: 1100, gs: 16, phase: 5.3, moonM: 135000,
+    { name: "Jüpiter", dat: "Jüpiter'e", r: 1200, R: 5.5, m: 9534, Rkm: 69911, aAU: 5.203, Treal: 11.86, gm: 1100, gs: 16, phase: 5.3,
       tex: function () { return makeBandedTexture(["#c8a06a", "#e8d0a8", "#b07850", "#e0c090", "#a06840", "#d8b888"]); } },
     // Satürn: Jüpiter'le periyot oranı 1.87 — güçlü rezonanslardan uzak
-    { name: "Satürn", dat: "Satürn'e", r: 1820, R: 13.2, m: 20, gm: 850, gs: 14.5, phase: 0.9, ring: true, moonM: 81000,
+    { name: "Satürn", dat: "Satürn'e", r: 1820, R: 4.6, m: 2855, Rkm: 58232, aAU: 9.537, Treal: 29.46, gm: 850, gs: 14.5, phase: 0.9, ring: true,
       tex: function () { return makeBandedTexture(["#d8c8a0", "#e8dcc0", "#c8b488", "#e0d0a8"]); } },
-    { name: "Uranüs", dat: "Uranüs'e", r: 2150, R: 8.7, m: 10, gm: 420, gs: 9.6, phase: 3.0,
+    { name: "Uranüs", dat: "Uranüs'e", r: 2150, R: 2.0, m: 436, Rkm: 25362, aAU: 19.19, Treal: 84.01, gm: 420, gs: 9.6, phase: 3.0,
       tex: function () { return makeRockyTexture("#9fd4e0", "#8ac4d4", 25); } },
-    { name: "Neptün", dat: "Neptün'e", r: 2500, R: 8.4, m: 12, gm: 450, gs: 9.3, phase: 5.8, moonM: 54000,
+    { name: "Neptün", dat: "Neptün'e", r: 2500, R: 1.95, m: 514.5, Rkm: 24622, aAU: 30.07, Treal: 164.8, gm: 450, gs: 9.3, phase: 5.8,
       tex: function () { return makeRockyTexture("#3f6fe0", "#2f54b0", 40); } },
     // Kuiper Kuşağı cüce gezegenleri (gerçek eğimleriyle)
-    { name: "Plüton", dat: "Plüton'a", r: 2950, R: 1.5, m: 1, gm: 40, gs: 2.1, phase: 1.0, inc: 17, moonM: 8000,
+    { name: "Plüton", dat: "Plüton'a", r: 2950, R: 0.16, m: 0.066, Rkm: 1188, aAU: 39.48, Treal: 247.9, gm: 40, gs: 2.1, phase: 1.0, inc: 17,
       tex: function () { return makeRockyTexture("#b8a890", "#8a7a68", 60); } },
-    { name: "Haumea", dat: "Haumea'ya", r: 3100, R: 1.2, m: 0.7, gm: 30, gs: 1.8, phase: 3.7, inc: 28,
+    { name: "Haumea", dat: "Haumea'ya", r: 3100, R: 0.14, m: 0.020, Rkm: 780, aAU: 43.1, Treal: 283, gm: 30, gs: 1.8, phase: 3.7, inc: 28,
       tex: function () { return makeRockyTexture("#d8d4cc", "#a8a49c", 40); } },
-    { name: "Makemake", dat: "Makemake'ye", r: 3250, R: 1.1, m: 0.5, gm: 28, gs: 1.7, phase: 5.2, inc: 29,
+    { name: "Makemake", dat: "Makemake'ye", r: 3250, R: 0.13, m: 0.016, Rkm: 715, aAU: 45.4, Treal: 306, gm: 28, gs: 1.7, phase: 5.2, inc: 29,
       tex: function () { return makeRockyTexture("#c0a088", "#907660", 50); } },
-    { name: "Eris",   dat: "Eris'e",   r: 3450, R: 1.3, m: 1, gm: 40, gs: 1.9, phase: 0.3, inc: 44,
+    { name: "Eris",   dat: "Eris'e",   r: 3450, R: 0.16, m: 0.084, Rkm: 1163, aAU: 67.9, Treal: 559, gm: 40, gs: 1.9, phase: 0.3, inc: 44,
       tex: function () { return makeRockyTexture("#e0e0e8", "#b0b0c0", 35); } }
   ];
 
@@ -418,10 +671,16 @@
     var omega = Math.sqrt(G * M_SUN / Math.pow(def.r, 3));
     var inc = THREE.MathUtils.degToRad(def.inc || 0);
     var sinI = Math.sin(inc), cosI = Math.cos(inc);
+    var pTex = def.tex();
     var mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(def.R, 40, 28),
-      new THREE.MeshStandardMaterial({ map: def.tex(), roughness: 0.92, metalness: 0 })
+      new THREE.SphereGeometry(def.R, 96, 64),
+      new THREE.MeshStandardMaterial({
+        map: pTex, roughness: 0.92, metalness: 0,
+        bumpMap: pTex, bumpScale: def.R * 0.06   // dokudan kabartma (yakınlaşınca yüzey rölyefi)
+      })
     );
+    attachLOD(mesh, def.R, 32, 24);
+    applyRealTexture(def.name, mesh.material); // gerçek foto-harita varsa devreye girer
     if (def.ring) {
       // katmanlı halkalar: parlak iç, Cassini boşluğu, soluk dış
       [[1.35, 1.62, 0xd8c8a0, 0.6], [1.68, 1.88, 0xcbb88a, 0.45], [1.94, 2.15, 0xa89670, 0.28]]
@@ -440,6 +699,7 @@
     var p = {
       name: def.name, dat: def.dat,
       m: def.m, R: def.R, orbitR: def.r, omega: omega, phase: def.phase,
+      vis: def.R * SI.L / 1000 / def.Rkm, aAU: def.aAU, Treal: def.Treal,
       pos: new THREE.Vector3(
         Math.cos(a0) * def.r,
         Math.sin(a0) * def.r * sinI,
@@ -520,8 +780,8 @@
   // Merkür: eliptik başlangıç durumu + GR devinim bayrağı (1PN düzeltmesi
   // planetAccel içinde uygulanır) + enberi kayması ölçümü.
   (function initMercury() {
-    // a=210, e=0.25: enöte (262) Venüs yörüngesinden (400) güvenli uzakta
-    var aSemi = 210, e = 0.25;
+    // a=210, e=0.2056 (gerçek dışmerkezlik): enöte 253, Venüs 400'de
+    var aSemi = 210, e = 0.2056;
     mercury.orbitR = aSemi;
     var rp = aSemi * (1 - e);
     var vp = Math.sqrt(G * M_SUN * (1 + e) / (aSemi * (1 - e))); // enberi hızı
@@ -567,9 +827,8 @@
     }
     out.copy(p.pos).multiplyScalar(f);
     // TAM FİZİK: hiçbir kısıtlama yok — her cisim herkesi çeker.
-    // Bunu mümkün kılan şey dinamik kütlelerin gerçekçi oranlara
-    // çekilmesidir (Jüpiter/Güneş = %0.5; eski abartılı %20 oranında
-    // sistem dakikalar içinde kendini dağıtıyordu — CHANGELOG v7).
+    // Kütleler gerçek oranlardadır (Jüpiter/Güneş ≈ 1/1048, Dünya/Güneş
+    // ≈ 1/333 000); abartılı kütlelerde sistem kendini dağıtıyordu (v7, v16).
     for (var i = 0; i < planets.length; i++) {
       var q = planets[i];
       if (q === p) continue;
@@ -603,6 +862,23 @@
     }
   }
 
+  // Tam esnek olmayan birleşme: dm kütlesi u hızıyla b'ye katılır.
+  // Momentum korunur: v' = (M·v + dm·u) / (M + dm). Kara delikse olay
+  // ufku yeni kütleyle büyür (R = 2Gm/c²).
+  function absorbInto(b, dm, u) {
+    if (!(dm > 0)) return;
+    var M = b.m;
+    if (b.vel && u) b.vel.multiplyScalar(M).addScaledVector(u, dm).multiplyScalar(1 / (M + dm));
+    b.m = M + dm;
+    if (b.isBH) {
+      var rs = bhRadius(b.m);
+      if (rs > b.R) {
+        b.R = rs;
+        if (b.R0) b.mesh.scale.setScalar(b.R / b.R0);
+      }
+    }
+  }
+
   function handlePlanetCollisions() {
     // Güneş'le çarpışma (kara delik olay ufkuna sığmaz, geçip gider)
     if (centralOn) {
@@ -626,7 +902,7 @@
             setEvent("⚫ Dünya olay ufkunu kıl payı sıyırdı! (referans çerçevesi korunur)");
             return;
           }
-          bh.m += prey.m;
+          absorbInto(bh, prey.m, prey.vel);
           addFlash(prey.pos, 9);
           addRipple(prey.pos.x, prey.pos.z, 2.5);
           moons.filter(function (mn) { return mn.parent === prey; }).forEach(orphanMoon);
@@ -638,6 +914,8 @@
         var other = victim === A ? B : A;
         if (victim === earth) { victim = other; other = earth; }
         if (victim === earth) return; // iki taraf da Dünya olamaz
+        // kurbanın kütlesinin yarısı çarpılan cisme katılır (momentum korunur)
+        absorbInto(other, victim.m * 0.5, victim.vel);
         explodePlanet(victim, false);
         setEvent("💥 " + other.name + " ile çarpışma: " + victim.name + " parçalandı!");
         return;
@@ -647,44 +925,63 @@
 
   // ---------- Doğal uydular (Ay + Jüpiter/Satürn'ün büyük ayları) ----------
   var moons = [];
-  // m: dinamik kütle (gerçekçi ölçekte küçük); yörünge hızları ebeveynin
-  // moonM sözde-kütlesinden gelir (analitik aylar canlı kalsın)
+  // m: gerçek kütle (Dünya = 30). Aylar analitik yörüngededir ve GERÇEK
+  // periyotlarıyla (Td, gün) döner; eskiden ebeveynin sözde-kütlesinden
+  // (Dünya için Güneş'ten ağır!) hesaplanıyordu ve Ay 11 saatte dolanıyordu.
+  // Gezegenler 20× büyütüldüğü için yörünge yarıçapları görseldir; aynı
+  // gezegenin ayları arasında Kepler'in 3. yasası (r³ ∝ T²) korunur.
+  // Önemli doğal aylar geri eklendi — her biri odaklanılabilir, fizik kartından
+  // kütle/boyut/madde düzenlenebilir, yıldıza/kara deliğe çevrilebilir (gezegenlerle
+  // aynı özellikler). Yörünge yarıçapları görünürlük için gezegen yarıçapının katı;
+  // boyutlar gerçek orana yakın. r: yörünge, R: ay yarıçapı.
   var moonDefs = [
-    { parentIdx: 2, name: "Ay",        r: 15, R: 1.35, m: 6, gm: 12, incDeg: 12, phase: 0.0, base: "#9a9a9a", spot: "#6a6a6a" },
-    // Galilei uyduları (Jüpiter idx 5)
-    { parentIdx: 5, name: "İo",        r: 21, R: 0.9, m: 4, gm: 8,  incDeg: 2,  phase: 0.8, base: "#d8c05a", spot: "#a08030" },
-    { parentIdx: 5, name: "Europa",    r: 26, R: 0.78, m: 3, gm: 7,  incDeg: 3,  phase: 2.4, base: "#d8d0c0", spot: "#b0a890" },
-    { parentIdx: 5, name: "Ganymede",  r: 31, R: 1.2, m: 6, gm: 10, incDeg: 1, phase: 4.1, base: "#a89880", spot: "#786850" },
-    { parentIdx: 5, name: "Callisto",  r: 38, R: 1.1, m: 5, gm: 9,  incDeg: 4, phase: 5.6, base: "#786858", spot: "#504438" },
-    // Satürn'ün büyükleri (idx 6)
-    { parentIdx: 6, name: "Titan",     r: 39, R: 1.2, m: 6, gm: 10, incDeg: 5, phase: 1.5, base: "#c8903a", spot: "#906820" },
-    { parentIdx: 6, name: "Enceladus", r: 30, R: 0.5, m: 1, gm: 4,  incDeg: 2, phase: 3.9, base: "#e8f0f8", spot: "#c8d8e8" },
-    // Triton: Neptün'ün RETROGRAD (ters yönde dolanan) büyük uydusu
-    { parentIdx: 8, name: "Triton",    r: 26, R: 1.0, m: 4, gm: 8,  incDeg: 20, phase: 2.0, retro: true, base: "#d8c8d0", spot: "#a898a8" },
-    // Charon: Plüton'la ikili sistem oluşturan dev uydu
-    { parentIdx: 9, name: "Charon",    r: 6,  R: 0.75, m: 0.3, gm: 10, incDeg: 0, phase: 1.0, base: "#b0a8a0", spot: "#807870" }
+    { parentIdx: 2, name: "Ay",        r: 8,   R: 0.14,  m: 0.369, Td: 27.32, aKm: 384400, Rkm: 1737, gm: 12, incDeg: 5,  phase: 0.0, base: "#9a9a9a", spot: "#6a6a6a" },
+    // Jüpiter (idx 5) — Galilei uyduları
+    { parentIdx: 5, name: "İo",        r: 9,   R: 0.145, m: 0.448, Td: 1.769, aKm: 421700, Rkm: 1822, gm: 8,  incDeg: 0,  phase: 0.8, base: "#d8c05a", spot: "#a06a20" },
+    { parentIdx: 5, name: "Europa",    r: 14.3, R: 0.124, m: 0.241, Td: 3.551, aKm: 671034, Rkm: 1561, gm: 7,  incDeg: 0.5,phase: 2.4, base: "#dcd4c2", spot: "#b0a086" },
+    { parentIdx: 5, name: "Ganymede",  r: 22.8, R: 0.208, m: 0.743, Td: 7.155, aKm: 1070412, Rkm: 2634, gm: 10, incDeg: 0.3,phase: 4.1, base: "#a89880", spot: "#6a5a44" },
+    { parentIdx: 5, name: "Callisto",  r: 40.1, R: 0.190, m: 0.540, Td: 16.69, aKm: 1882709, Rkm: 2410, gm: 9,  incDeg: 0.4,phase: 5.6, base: "#786858", spot: "#463a2e" },
+    // Satürn (idx 6)
+    { parentIdx: 6, name: "Titan",     r: 56.5, R: 0.203, m: 0.676, Td: 15.945, aKm: 1221870, Rkm: 2575, gm: 10, incDeg: 0.5,phase: 1.5, base: "#c8903a", spot: "#8a5e14" },
+    { parentIdx: 6, name: "Enceladus", r: 11,  R: 0.06,  m: 0.00054, Td: 1.370, aKm: 237948, Rkm: 252, gm: 4,  incDeg: 1,  phase: 3.9, base: "#eef4fb", spot: "#c4d6e8" },
+    // Neptün (idx 8) — Triton retrograd (ters yön)
+    { parentIdx: 8, name: "Triton",    r: 6,   R: 0.107, m: 0.107, Td: 5.877, aKm: 354759, Rkm: 1353, gm: 8,  incDeg: 20, phase: 2.0, retro: true, base: "#d8c8d0", spot: "#a090a0" },
+    // Plüton (idx 9) — Charon ile ikili sistem
+    { parentIdx: 9, name: "Charon",    r: 1.1, R: 0.05,  m: 0.0080, Td: 6.387, aKm: 19591, Rkm: 606,gm: 6,  incDeg: 0,  phase: 1.0, base: "#b0a8a0", spot: "#7a726a" }
   ];
 
   function makeMoonBody(def) {
     var parent = planets[def.parentIdx];
     // yörünge hızı sözde-kütleden: gerçekçi (küçük) dinamik kütleyle
     // aylar sürünürdü; analitik oldukları için bu saf görsel bir seçim
-    var om = Math.sqrt(G * (parent.moonM || Math.max(parent.m * 500, 8000)) / Math.pow(def.r, 3));
+    var DAY = 86400 / SI.T; // 1 gün (sim-s)
+    var rPhys = def.aKm ? def.aKm * 1000 / SI.L : def.r / visOf(parent);
+    // gerçek periyot; yoksa (sonradan eklenen ay) fiziksel mesafeden Kepler
+    var Tmoon = def.Td ? def.Td * DAY
+      : 2 * Math.PI * Math.sqrt(Math.pow(rPhys, 3) / (G * Math.max(parent.m, 1e-6)));
+    var om = 2 * Math.PI / Tmoon;
     if (def.retro) om = -om; // retrograd yörünge (Triton)
     var inc = THREE.MathUtils.degToRad(def.incDeg);
     var sinI = Math.sin(inc), cosI = Math.cos(inc);
     var mn = {
       name: def.name,
       m: def.m, R: def.R,
-      parent: parent, orbitR: def.r,
+      parent: parent, orbitR: def.r, orbitPhys: rPhys, Tmoon: Tmoon,
+      vis: def.Rkm ? def.R * SI.L / 1000 / def.Rkm : R_VIS,
       pos: new THREE.Vector3(),
       vel: new THREE.Vector3(),
       gridSoft: 0.5,
       gridMass: function () { return def.gm * settings.massEx * (this.m / def.m); },
-      mesh: new THREE.Mesh(
-        new THREE.SphereGeometry(def.R, 24, 16),
-        new THREE.MeshStandardMaterial({ map: makeRockyTexture(def.base, def.spot, 100), roughness: 0.95, metalness: 0 })
-      ),
+      mesh: (function () {
+        var mtex = makeRockyTexture(def.base, def.spot, 90);
+        var mm = new THREE.Mesh(
+          new THREE.SphereGeometry(def.R, 64, 48),
+          new THREE.MeshStandardMaterial({ map: mtex, roughness: 0.95, metalness: 0, bumpMap: mtex, bumpScale: def.R * 0.08 })
+        );
+        attachLOD(mm, def.R, 24, 16);
+        applyRealTexture(def.name, mm.material); // gerçek ay haritası varsa
+        return mm;
+      })(),
       R0: def.R,
       trail: new Trail(0x9fb6d4, 120, 0.3),
       isMoon: true,
@@ -714,10 +1011,7 @@
 
   // ---------- Yapay uydular (Dünya çevresinde, sayısal) ----------
   var satellites = [];
-  var satDefs = [
-    { name: "İYU",       r: 7.8,  incDeg: 51, phase: 0.0, color: 0xffaa33 },
-    { name: "Jeo-Sabit", r: 11.4, incDeg: 4,  phase: 2.5, color: 0x66ccff }
-  ];
+  var satDefs = []; // yapay uydular da kaldırıldı
 
   function makeSatelliteMesh(color) {
     var grp = new THREE.Group();
@@ -825,10 +1119,32 @@
     if (i >= 0) arr.splice(i, 1);
   }
 
+  // GPU belleğini serbest bırakır (v18). Eskiden kaldırılan / dönüştürülen
+  // cisimlerin geometri, malzeme ve 2k tuval dokuları GPU'da kalıyordu:
+  // her patlama/değiştirme onlarca MB sızdırıyordu. Sprite geometrisi
+  // Three.js'te tüm sprite'larca paylaşıldığı için ona dokunulmaz.
+  var TEX_SLOTS = ["map", "bumpMap", "emissiveMap", "normalMap", "specularMap", "alphaMap"];
+  function disposeMaterial(m) {
+    if (!m) return;
+    TEX_SLOTS.forEach(function (k) { if (m[k] && m[k] !== DOT_TEX && m[k] !== BH_SHADOW_TEX && m[k] !== BH_DISK_TEX) m[k].dispose(); });
+    m.dispose();
+  }
+  function disposeTree(root) {
+    if (!root) return;
+    root.traverse(function (o) {
+      if (o.userData && o.userData.lod) { o.userData.lod.hi.dispose(); o.userData.lod.lo.dispose(); }
+      else if (o.geometry && !o.isSprite && o.geometry !== photonGeo && o.geometry !== meteorGeo) o.geometry.dispose();
+      if (o.material && o.material !== photonMat) {
+        if (Array.isArray(o.material)) o.material.forEach(disposeMaterial); else disposeMaterial(o.material);
+      }
+    });
+  }
+
   // Uydu, ay veya gezegen fark etmeksizin bir gövdeyi sahneden kaldırır
   function removeBody(b) {
     scene.remove(b.mesh);
-    if (b.label) scene.remove(b.label);
+    disposeTree(b.mesh);
+    if (b.label) { scene.remove(b.label); disposeTree(b.label); }
     if (b.trail) { b.trail.dispose(); b.trail = null; }
     if (b.guide) { scene.remove(b.guide); spliceFrom(orbitGuides, b.guide); }
     // manyetosferi varsa temizle (yok edilen gezegenin alan çizgileri
@@ -1018,6 +1334,17 @@
   // Kuşaklar artık ETKİLEŞİMLİ test parçacıklarıdır: her parçacık Güneş +
   // tüm gezegen/yıldız/kara deliklerin çekimini hisseder (Euler adımı),
   // çarparsa/yutulursa silinir. Kütlesizdirler: kimseyi çekmezler.
+  // yuvarlak, yumuşak nokta dokusu (kare parçacık yerine)
+  var DOT_TEX = (function () {
+    var c = document.createElement("canvas"); c.width = c.height = 32;
+    var x = c.getContext("2d");
+    var g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.6, "rgba(255,255,255,0.75)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g; x.beginPath(); x.arc(16, 16, 16, 0, Math.PI * 2); x.fill();
+    return ctex(c);
+  })();
   function makeBelt(rMin, rMax, ySpread, n, color, size) {
     var posArr = new Float32Array(n * 3);
     var velArr = new Float32Array(n * 3);
@@ -1034,40 +1361,66 @@
     }
     var g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
+    // yuvarlak, sabit-piksel boyutlu ince noktalar (kare/dev görünüm yok)
     var pts = new THREE.Points(g, new THREE.PointsMaterial({
-      color: color, size: size, sizeAttenuation: true, transparent: true, opacity: 0.8
+      color: color, size: size, map: DOT_TEX, sizeAttenuation: false,
+      transparent: true, opacity: 0.85, depthWrite: false
     }));
     pts.frustumCulled = false;
     scene.add(pts);
     return { points: pts, pos: posArr, vel: velArr, count: n };
   }
-  var asteroidBelt = makeBelt(950, 1120, 30, 2200, 0x998877, 5);
-  var kuiperBelt = makeBelt(2650, 3200, 90, 5200, 0x7fa0c8, 8);
+  // Mars (800) ile Jüpiter (1200) arasında; Kuiper Neptün ötesinde
+  // (Jüpiter'in kaotik bölgesi ≈ 990-1410; kuşak onun içine taşmaz)
+  var asteroidBelt = makeBelt(850, 1000, 22, 2200, 0xb2a48c, 2.4);
+  var kuiperBelt = makeBelt(2620, 3220, 70, 5200, 0x8fb0d8, 2.2);
   var kuiperLabel = makeTextSprite("Kuiper Kuşağı", "#7fa0c8", 280, 70);
   kuiperLabel.position.set(0, 130, -2920);
   scene.add(kuiperLabel);
 
+  // OPTİMİZASYON (v18): gezegen konumları parçacık döngüsünden önce düz
+  // dizilere alınır (her parçacıkta q.pos.x özellik zinciri okunmuyordu);
+  // Kuiper kuşağı (yörünge periyodu çok uzun) iki karede bir, birikmiş dt ile
+  // güncellenir — simplektik adım bunu kararlı taşır, görsel fark yoktur.
+  var _bp = { n: 0, x: new Float64Array(64), y: new Float64Array(64), z: new Float64Array(64), h2: new Float64Array(64) };
+  var _bs = { n: 0, x: new Float64Array(64), y: new Float64Array(64), z: new Float64Array(64), gm: new Float64Array(64), soft: new Float64Array(64) };
+  function _grow(o, need) {
+    if (o.x.length >= need) return;
+    var cap = Math.max(need, o.x.length * 2);
+    for (var f in o) if (o[f] instanceof Float64Array) o[f] = new Float64Array(cap);
+  }
+  function snapshotBeltSources() {
+    var np = planets.length;
+    _grow(_bp, np); _grow(_bs, np);
+    _bp.n = 0; _bs.n = 0;
+    for (var qi = 0; qi < np; qi++) {
+      var q = planets[qi];
+      var hitR = q.isBH ? q.R * 4 : q.R + 1.5;
+      _bp.x[_bp.n] = q.pos.x; _bp.y[_bp.n] = q.pos.y; _bp.z[_bp.n] = q.pos.z; _bp.h2[_bp.n] = hitR * hitR; _bp.n++;
+      // çekimi fark edilir cisimler (GM > 0.01: Venüs, Dünya, dev gezegenler,
+      // eklenen yıldız/kara delikler); küçükler yalnızca süpürür
+      if (G * q.m > 0.01) {
+        _bs.x[_bs.n] = q.pos.x; _bs.y[_bs.n] = q.pos.y; _bs.z[_bs.n] = q.pos.z;
+        _bs.gm[_bs.n] = G * q.m; _bs.soft[_bs.n] = q.R * q.R + 4; _bs.n++;
+      }
+    }
+  }
   function updateBeltOne(belt, dt) {
     var pos = belt.pos, vel = belt.vel;
-    var np = planets.length;
+    var np = _bp.n, px = _bp.x, py = _bp.y, pz = _bp.z, ph2 = _bp.h2;
+    var ns_ = _bs.n, sx = _bs.x, sy = _bs.y, sz = _bs.z, sgm = _bs.gm, ssoft = _bs.soft;
+    var GMs = centralOn ? G * M_SUN : 0, deadR = R_SUN + 3;
+    var ns = Math.min(8, Math.max(1, Math.ceil(dt / 0.8))), hs = dt / ns;
     for (var i = belt.count - 1; i >= 0; i--) {
       var ix = i * 3;
       var x = pos[ix], y = pos[ix + 1], z = pos[ix + 2];
       var r2 = x * x + y * y + z * z;
       var r = Math.sqrt(r2);
-      var dead = centralOn && r < R_SUN + 3;
-      var fc = centralOn ? -G * M_SUN / (r2 * r) : 0;
-      var ax = x * fc, ay = y * fc, az = z * fc;
+      var dead = centralOn && r < deadR;
+      // gezegen doğrudan üstünden geçerse parçacığı süpürür
       for (var p = 0; p < np && !dead; p++) {
-        var q = planets[p];
-        var dx = q.pos.x - x, dy = q.pos.y - y, dz = q.pos.z - z;
-        var d2 = dx * dx + dy * dy + dz * dz;
-        var hitR = q.isBH ? q.R * 4 : q.R + 3;
-        if (d2 < hitR * hitR) { dead = true; break; }
-        if (d2 < 4e5 * q.m) { // ihmal edilebilir katkıyı atla (kütleyle ölçekli)
-          var fq = G * q.m / (d2 * Math.sqrt(d2));
-          ax += dx * fq; ay += dy * fq; az += dz * fq;
-        }
+        var dx = px[p] - x, dy = py[p] - y, dz = pz[p] - z;
+        if (dx * dx + dy * dy + dz * dz < ph2[p]) dead = true;
       }
       if (dead || r > 9000) {
         // son parçacıkla yer değiştirerek sil (geri sarımlı döngüde güvenli)
@@ -1077,24 +1430,42 @@
         belt.count--;
         continue;
       }
-      vel[ix] += ax * dt; vel[ix + 1] += ay * dt; vel[ix + 2] += az * dt;
-      pos[ix] += vel[ix] * dt; pos[ix + 1] += vel[ix + 1] * dt; pos[ix + 2] += vel[ix + 2] * dt;
+      // simplektik (vuruş-kayma) alt adımlar: yüksek zaman hızında da
+      // yörünge enerjisi sürüklenmez; gezegenler parçacıkları çeker.
+      var vx = vel[ix], vy = vel[ix + 1], vz = vel[ix + 2];
+      for (var ss = 0; ss < ns; ss++) {
+        if (ss > 0) { r2 = x * x + y * y + z * z; r = Math.sqrt(r2); }
+        var fc = -GMs / (r2 * r);
+        var ax = x * fc, ay = y * fc, az = z * fc;
+        for (var sj = 0; sj < ns_; sj++) {
+          var ex = sx[sj] - x, ey = sy[sj] - y, ez = sz[sj] - z;
+          var e2 = ex * ex + ey * ey + ez * ez + ssoft[sj]; // yumuşatma
+          var fq = sgm[sj] / (e2 * Math.sqrt(e2));
+          ax += ex * fq; ay += ey * fq; az += ez * fq;
+        }
+        vx += ax * hs; vy += ay * hs; vz += az * hs;
+        x += vx * hs; y += vy * hs; z += vz * hs;
+      }
+      vel[ix] = vx; vel[ix + 1] = vy; vel[ix + 2] = vz;
+      pos[ix] = x; pos[ix + 1] = y; pos[ix + 2] = z;
     }
     belt.points.geometry.setDrawRange(0, belt.count);
     belt.points.geometry.attributes.position.needsUpdate = true;
   }
 
+  var _kuiperDt = 0, _beltFrame = 0;
   function updateBelts(dt) {
     if (dt <= 0) return;
+    snapshotBeltSources();
     updateBeltOne(asteroidBelt, dt);
-    updateBeltOne(kuiperBelt, dt);
+    _kuiperDt += dt;
+    if ((++_beltFrame & 1) === 0) { updateBeltOne(kuiperBelt, _kuiperDt); _kuiperDt = 0; }
   }
 
   // Tüm yatay/dikey ızgaralar kaldırıldı: tek görselleştirme, sistemi
   // saran beyaz bükülme kafesidir (aşağıda).
   var COL_LAT_DIM = new THREE.Color(0x232d47);
   var COL_LAT_HOT = new THREE.Color(0xffffff);
-  var _colLat = new THREE.Color();
 
   // ---------- Sistem bükülme kafesi ----------
   // Tek görselleştirme: TÜM sistemi (Kuiper/Eris dahil) saran yoğun
@@ -1103,12 +1474,17 @@
   // Kütleçekim dalgaları da kafes üzerinde dikey salınım olarak yayılır.
   // Okunabilirlik: daha seyrek çizgi + düşük saydamlık; düz uzay neredeyse
   // görünmez, yalnız BÜKÜLEN bölgeler parlar (aşağıdaki renk rampası).
-  var CAGE_N = 10, CAGE_SEG = 20, CAGE_HALF = 3500;
+  var CAGE_N = 9, CAGE_SEG = 40, CAGE_HALF = 3500; // v18.1: tek N → hiçbir çizgi Güneş merkezinden geçmez; // çizgi boyunca 175 birimde bir köşe
+  // OPTİMİZASYON (v18): köşeler artık TEKİL (indeksli geometri). Eskiden her
+  // segment iki uç köşesini ayrı ayrı taşıyordu → iç köşeler iki kez
+  // hesaplanıyordu (29 040 → 14 883 köşe, kare başına ~%50 daha az iş).
   var warpCage = (function () {
-    var pts = [];
+    var pts = [], idx = [];
     function line(fn) {
-      for (var s = 0; s < CAGE_SEG; s++) {
-        pts.push(fn(s / CAGE_SEG * 2 - 1), fn((s + 1) / CAGE_SEG * 2 - 1));
+      var first = pts.length;
+      for (var s = 0; s <= CAGE_SEG; s++) {
+        pts.push(fn(s / CAGE_SEG * 2 - 1));
+        if (s > 0) idx.push(first + s - 1, first + s);
       }
     }
     for (var a = 0; a <= CAGE_N; a++) {
@@ -1128,9 +1504,14 @@
       base[i * 3 + 2] = pts[i][2] * CAGE_HALF;
     }
     var geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    var posAttr = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("position", posAttr);
     var colsL = new Float32Array(n * 3);
-    geo.setAttribute("color", new THREE.BufferAttribute(colsL, 3));
+    var colAttr = new THREE.BufferAttribute(colsL, 3);
+    colAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("color", colAttr);
+    geo.setIndex(idx);
     var lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
       vertexColors: true, transparent: true, opacity: 0.55,
       blending: THREE.AdditiveBlending, depthWrite: false
@@ -1140,57 +1521,94 @@
     return { base: base, geo: geo, lines: lines, count: n, cols: colsL };
   })();
 
-  var CAGE_PULL = 1.1e6;      // |çökme| = PULL·m/d² (uzaklıkla yumuşak azalır)
-  var CAGE_CAP = 1000;        // çizgiler kesişmesin diye çökme sınırı
-  function updateWarpCage(sources) {
+  // UZAY BÜKÜLMESİ (v17). Eski sürümde köşeler PULL·m/d² kadar kaydırılıp
+  // 1000 birimde kırpılıyordu: Güneş'e 350-700 birim uzaktaki köşeler
+  // Güneş'in İÇİNDEN geçip karşı tarafa düşüyor, kafes kendi üstüne
+  // katlanıyordu; kuyu derinlikleri de kütleden bağımsız sabitlerdi.
+  // Yeni yasa (her kaynak için, radyal):
+  //     d' = d − u(d),   u(d) = κ·d / (κ + d),   κ = 2GM·abartma / c_g²
+  // • Kesirli büzülme u/d = κ/(κ+d) ≈ 2GM/(r·c²) — zayıf alanda Schwarzschild
+  //   metriğinin sapmasıyla (2Φ/c²) aynı biçim: derinlik KÜTLEYLE doğru orantılı,
+  //   uzaklıkla 1/r azalır.
+  // • d' = d²/(κ+d) daima artan ve pozitiftir → çizgiler asla kesişmez,
+  //   hiçbir köşe kütlenin öbür yanına geçmez (uzay-zaman düzgün bir yüzey).
+  // • Parlaklık Σ κ/(κ+d) ∝ |Φ|, yani zamanın yavaşlama miktarıdır.
+  // c_g: görsel ışık hızı ("Bükülme şiddeti" ile ölçeklenir). Gezegen ve
+  // aylar gerçek kütle oranında Güneş'in ~1/1000'i ve altındadır; görünür
+  // olsunlar diye "Gezegen kuyusu abartması" ile büyütülür (1× = gerçek).
+  var CAGE_KAPPA_SUN = 300;   // bükülme 1× iken Güneş'in κ'sı (birim)
+  var CAGE_MIN_KAPPA = 0.4;   // bunun altındaki kaynaklar görünmez: atlanır
+  var CAGE_KAPPA_MAX = 1200;  // görsel üst sınır (kafes yarı-boyu 3500)
+  var CL_DR = COL_LAT_HOT.r - COL_LAT_DIM.r, CL_DG = COL_LAT_HOT.g - COL_LAT_DIM.g,
+      CL_DB = COL_LAT_HOT.b - COL_LAT_DIM.b;
+  function updateWarpCage(src) {
     var arr = warpCage.geo.attributes.position.array;
-    var cols = warpCage.cols;
-    var nR = ripples.length;
-    // kaynak başına etki kırpması: |çökme| < 0.6 birim kalan mesafede atla
-    var cuts = [];
-    for (var c = 0; c < sources.length; c++) cuts[c] = CAGE_PULL * sources[c].m / 0.6;
-    for (var i = 0; i < warpCage.count; i++) {
-      var wx = warpCage.base[i * 3];
-      var wy = warpCage.base[i * 3 + 1];
-      var wz = warpCage.base[i * 3 + 2];
-      var ox = 0, oy = 0, oz = 0;
-      for (var s = 0; s < sources.length; s++) {
-        var src = sources[s];
-        var dx = src.x - wx, dy = src.y - wy, dz = src.z - wz;
-        var d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > cuts[s]) continue;
-        d2 += src.soft2 + 2500;
-        var f = CAGE_PULL * src.m / (d2 * Math.sqrt(d2));
-        ox += dx * f; oy += dy * f; oz += dz * f;
+    var cols = warpCage.cols, base = warpCage.base;
+    var nR = ripples.length, nS = src.n, nStrong = src.nStrong;
+    var sx = src.x, sy = src.y, sz = src.z, sk = src.k, sh2 = src.h2;
+    var sig3 = RIPPLE_SIGMA * 3, inv2s2 = 1 / (2 * RIPPLE_SIGMA * RIPPLE_SIGMA);
+    for (var i = 0, i3 = 0; i < warpCage.count; i++, i3 += 3) {
+      var wx = base[i3], wy = base[i3 + 1], wz = base[i3 + 2];
+      // v18.1: GÜÇLÜ kaynakların (Güneş, yıldız, kara delik) dönüşümleri
+      // toplanmak yerine ARD ARDA uygulanır. Her biri tek başına birebir
+      // (monoton radyal) olduğundan bileşkeleri de birebirdir → birden çok
+      // güçlü kütlede çizgiler katlanmaz/kesişmez. Zayıf kaynaklar (gezegen,
+      // meteor) eskisi gibi toplanır: katlanma üretemezler ve toplam, seri
+      // bileşkeden ~2× hızlıdır (bağımsız işlemler ardışık düzende çalışır).
+      var px = wx, py = wy, pz = wz, phi = 0, s = 0, d, q;
+      for (; s < nStrong; s++) {
+        var cx = px - sx[s], cy = py - sy[s], cz = pz - sz[s];
+        d = Math.sqrt(cx * cx + cy * cy + cz * cz);
+        if (d < 1e-6) continue;
+        q = sk[s] / (sk[s] + d);      // kesirli büzülme u/d; d'/d = 1 − q
+        if (sh2[s] > 0) {
+          // v18.2 kara delik: uzay ufkun İÇİNE çizilmez. d' = √(g² + r_h²),
+          // g = d²/(κ+d): monoton, d'(0) = r_h → çizgiler ufuk küresinin
+          // yüzeyine yığılır, içi boş (siyah) kalır; uzakta etkisi kaybolur.
+          var gg = d * (1 - q), sc = Math.sqrt(gg * gg + sh2[s]) / d;
+          px = sx[s] + cx * sc; py = sy[s] + cy * sc; pz = sz[s] + cz * sc;
+          phi += q;
+          continue;
+        }
+        px -= cx * q; py -= cy * q; pz -= cz * q;
+        phi += q;
       }
-      var mag = Math.sqrt(ox * ox + oy * oy + oz * oz);
-      if (mag > CAGE_CAP) {
-        var k = CAGE_CAP / mag;
-        ox *= k; oy *= k; oz *= k;
-        mag = CAGE_CAP;
+      var ox = px - wx, oy = py - wy, oz = pz - wz;
+      for (; s < nS; s++) {
+        var dx = sx[s] - px, dy = sy[s] - py, dz = sz[s] - pz;
+        d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d < 1e-6) continue;
+        q = sk[s] / (sk[s] + d);
+        ox += dx * q; oy += dy * q; oz += dz * q; // u·d̂ = q·(dx,dy,dz)
+        phi += q;
       }
-      // kütleçekim dalgaları: kafeste dikey salınım olarak yayılır
-      var wave = 0;
+      // kütleçekim dalgaları: ENİNE gerilme (+ kutuplanması). Dalga yatay
+      // yayılır; önünden geçtiği bölgeyi dikey eksende h/2 oranında gerer /
+      // sıkıştırır (yerdeğiştirme konumla orantılı: δy = ½·h·y). Genlik
+      // kaynaktan uzaklıkla 1/r azalır (enerji korunumu), sönüm yok.
+      var h = 0;
       for (var r = 0; r < nR; r++) {
         var rp = ripples[r];
         var age = simTime - rp.t0;
+        if (age < 0) continue;
         var dxx = wx - rp.x, dzz = wz - rp.z;
         var dRad = Math.sqrt(dxx * dxx + dzz * dzz);
         var front = dRad - RIPPLE_SPEED * age;
-        if (Math.abs(front) < RIPPLE_SIGMA * 3) {
-          wave += rp.amp * 4 * Math.sin(front * 0.09) *
-                  Math.exp(-(front * front) / (2 * RIPPLE_SIGMA * RIPPLE_SIGMA)) *
-                  Math.exp(-RIPPLE_DECAY * age);
+        if (front < sig3 && front > -sig3) {
+          h += rp.amp * RIPPLE_H / Math.max(dRad, 120) * Math.sin(front * 0.09) *
+               Math.exp(-(front * front) * inv2s2);
         }
       }
-      arr[i * 3] = wx + ox;
-      arr[i * 3 + 1] = wy + oy + wave;
-      arr[i * 3 + 2] = wz + oz;
-      // beyaz kafes: düz uzay soluk kalır, bükülen bölgeler parlar —
-      // göz yalnızca eğriliği görür (okunabilirlik)
-      var tl = 0.05 + 0.95 * Math.pow(Math.min(1, (mag + Math.abs(wave) * 3) / 700), 0.7);
-      _colLat.copy(COL_LAT_DIM).lerp(COL_LAT_HOT, tl);
-      cols[i * 3] = _colLat.r; cols[i * 3 + 1] = _colLat.g; cols[i * 3 + 2] = _colLat.b;
+      arr[i3] = wx + ox;
+      arr[i3 + 1] = wy + oy + 0.5 * h * wy;
+      arr[i3 + 2] = wz + oz;
+      // parlaklık: potansiyel derinliği (zaman genişlemesi) + dalga gerilmesi
+      // düz uzay (derinliği ~%6'nın altında) soluk kalır, yalnız bükülen bölgeler parlar
+      var e = (phi > 0.06 ? (phi - 0.06) * 3 : 0) + (h < 0 ? -h : h) * 12;
+      var tl = e <= 0 ? 0.05 : 0.05 + 0.95 * (e >= 1 ? 1 : Math.pow(e, 0.8));
+      cols[i3] = COL_LAT_DIM.r + CL_DR * tl;
+      cols[i3 + 1] = COL_LAT_DIM.g + CL_DG * tl;
+      cols[i3 + 2] = COL_LAT_DIM.b + CL_DB * tl;
     }
     warpCage.geo.attributes.position.needsUpdate = true;
     warpCage.geo.attributes.color.needsUpdate = true;
@@ -1200,7 +1618,7 @@
   // ---------- Kütleçekim dalgası halkaları ----------
   var ripples = [];
   // kütleçekim dalgaları ışık hızında yayılır (C_LIGHT)
-  var RIPPLE_SPEED = C_LIGHT, RIPPLE_SIGMA = 50, RIPPLE_DECAY = 0.12;
+  var RIPPLE_SPEED = C_LIGHT, RIPPLE_SIGMA = 50, RIPPLE_H = 0.9; // h ≈ RIPPLE_H·amp/r
 
   function addRipple(x, z, amp) {
     ripples.push({ x: x, z: z, t0: simTime, amp: amp * 6 }); // 10× ölçek genliği
@@ -1341,11 +1759,25 @@
 
   // ---------- Kütleçekimsel zaman genişlemesi ----------
   // dτ/dt ≈ 1 + Φ/c² − v²/2c²  (zayıf alan)
-  var tauDeltaIYU = 0;
+  var tauDelta = 0, tauBody = null; // ikiz saat: odak cismi
 
+  // v18.1: dτ/dt = √(1 + 2Φ/c²)·√(1 − v²/c²). Zayıf alanda eski doğrusal
+  // formülle aynıdır; ama güçlü alanda (ör. Güneş kütlesi ×80) doğrusal
+  // formül NEGATİF oran veriyor, iki negatifin oranı da "+1616% ileri" gibi
+  // anlamsız sonuçlar üretiyordu. Artık olay ufkunda saat 0'da durur.
   function rateOf(phi, v) {
     var c2 = C_LIGHT * C_LIGHT;
-    return 1 + phi / c2 - (v * v) / (2 * c2);
+    return Math.sqrt(Math.max(0, 1 + 2 * phi / c2)) * Math.sqrt(Math.max(0, 1 - (v * v) / c2));
+  }
+  // Dünya yüzeyine göre saat farkı metni (ortak: tablo + bilgi kartı)
+  function clockRelText(rate, g) {
+    var far = !(g > 1e-9); // Dünya olay ufkunun içindeyse referans: uzak gözlemci
+    if (far) g = 1;
+    if (rate <= 1e-9) return "duruyor (olay ufku)";
+    var d = (rate / g - 1) * 100;
+    if (Math.abs(d) < 0.005) return "≈ aynı";
+    return (d > 0 ? "+" : "") + (Math.abs(d) >= 1000 ? (rate / g).toFixed(1) + "×" : d.toFixed(2) + "%") + " " +
+      (d > 0 ? "ileri" : "geri") + (far ? " (uzak gözlemciye göre)" : "");
   }
 
   function planetClockRate(p) {
@@ -1356,6 +1788,11 @@
   }
 
   function earthSurfaceRate() { return planetClockRate(earth); }
+  // herhangi bir cismin yüzeyindeki saat (olay ufkunda durur: oran ≥ 0)
+  function bodyClockRate(b) {
+    if (b === sunBody) return rateOf(-G * M_SUN / R_SUN, 0);
+    return Math.max(0, planetClockRate(b));
+  }
 
   function satClockRate(s) {
     // fiziksel saat: gerçek kütleler ve Dünya'nın hızı (uydunun sözde-kütle
@@ -1366,11 +1803,9 @@
   }
 
   var dilTimer = 0;
-  function dilRow(name, d) {
-    var txt = d === 0
-      ? "referans"
-      : (d > 0 ? "+" : "") + d.toFixed(2) + "% " + (d > 0 ? "ileri" : "geri");
-    return "<tr><td>" + name + "</td><td>" + txt + "</td></tr>";
+  function dilRow(name, rate, g) {
+    var txt = rate === null ? "referans" : clockRelText(rate, g);
+    return "<tr><td>" + escHtml(name) + "</td><td>" + txt + "</td></tr>";
   }
 
   function updateDilation(dt) {
@@ -1378,17 +1813,21 @@
     if (dilTimer < 0.3) return;
     dilTimer = 0;
     var g = earthSurfaceRate();
-    var html = "<tr><th>Saat</th><th>Dünya'ya göre</th></tr>";
-    if (centralOn) html += dilRow("Güneş yüzeyi", (rateOf(-G * M_SUN / R_SUN, 0) / g - 1) * 100);
+    var html = "<tr><th>Saat</th><th>" + (g > 1e-9 ? "Dünya'ya göre" : "Uzak gözlemciye göre (Dünya olay ufkunda)") + "</th></tr>";
+    if (centralOn) html += dilRow("Güneş yüzeyi", rateOf(-G * M_SUN / R_SUN, 0), g);
     planets.forEach(function (p) {
-      if (p === earth) html += dilRow("Dünya yüzeyi", 0);
-      else html += dilRow(p.name, (planetClockRate(p) / g - 1) * 100);
+      if (p === earth) html += g > 1e-9 ? dilRow("Dünya yüzeyi", null, g) : dilRow("Dünya yüzeyi", planetClockRate(p), g);
+      else html += dilRow(p.name, planetClockRate(p), g);
     });
     satellites.forEach(function (s) {
-      html += dilRow(s.name, (satClockRate(s) / g - 1) * 100);
+      html += dilRow(s.name, satClockRate(s), g);
     });
     $("dilTable").innerHTML = html;
-    $("dilTau").textContent = (tauDeltaIYU >= 0 ? "+" : "") + tauDeltaIYU.toFixed(2) + " s";
+    if (tauBody !== focusBody) { tauBody = focusBody && focusBody !== earth && focusBody.m > 0 ? focusBody : null; tauDelta = 0; }
+    $("dilTauName").textContent = tauBody ? tauBody.name : (focusBody === earth ? "Dünya" : "Odaktaki cisim");
+    $("dilTau").textContent = tauBody
+      ? (tauDelta >= 0 ? "+" : "−") + fmtTime(Math.abs(tauDelta))
+      : (focusBody === earth ? "referans saat" : "— (bir cisme odaklanın)");
   }
 
   // ---------- Çarpma parlaması ----------
@@ -1494,8 +1933,9 @@
     if (mn.trail) { mn.trail.dispose(); mn.trail = null; }
     if (focusBody === mn) setFocus(null);
     meteors.push({
-      pos: mn.pos.clone(), vel: mn.vel.clone().multiplyScalar(1.15),
-      mass: Math.max(10, mn.m), mesh: mn.mesh,
+      // ebeveyn yok olunca ay o anki hızıyla serbest kalır (keyfi tepme yok)
+      pos: mn.pos.clone(), vel: mn.vel.clone(),
+      mass: mn.m, mesh: mn.mesh,
       trail: new Trail(0xaabbcc, 300, 0.5),
       gridSoft: 0.5,
       gridMass: function () { return this.mass; },
@@ -1507,7 +1947,7 @@
   function explodePlanet(p, intoSun) {
     var v = p.vel.length();
     // açığa çıkan enerji: kinetik + (Güneş'e düşmüşse) potansiyel
-    var E = 0.5 * p.m * v * v + (intoSun ? G * M_SUN * p.m / R_SUN : 0);
+    var E = 0.5 * p.m * v * v + (intoSun ? G * M_SUN * p.m / physR(sunBody) : 0);
     addFlash(p.pos, intoSun ? 26 : 14);
     addRipple(p.pos.x, p.pos.z, 2.2);
     ripples.push({ x: p.pos.x, z: p.pos.z, t0: simTime + 0.25, amp: 1.5 });
@@ -1555,8 +1995,8 @@
   var bodyTypeDefs = {
     gezegen:   { R: 4.8,  m: 60,    gm: 280,  gs: 5.7 },
     uydu:      { R: 2.1,  m: 15,    gm: 40,   gs: 2.4 },
-    yildiz:    { R: 13.5, m: 3000,  gm: 1600, gs: 15.6 },
-    karadelik: { R: 4.0,  m: 8000,  gm: 3200, gs: 4.2 } // R ≈ 2Gm/c² (gerçek olay ufku!)
+    yildiz:    { R: 13.5, m: 0.15 * M_SUN, gm: 1600, gs: 15.6 }, // kırmızı cüce (0.15 M☉)
+    karadelik: { R: 4.0,  m: 0.4 * M_SUN,  gm: 3200, gs: 4.2 } // R ≈ 2Gm/c² (gerçek olay ufku!)
   };
   var spawnCounter = 1;
   var dynStarLights = 0;
@@ -1565,16 +2005,17 @@
     ["#5a86c5", "#3a5a8a"], ["#c5b45a", "#8a7c38"]
   ];
 
+  var MAX_BODIES = 24; // v20: 14 → 24 (varsayılan sistemde yalnızca 1 cisim eklenebiliyordu)
   function createDynamicBody(typeKey, pos, vel) {
-    if (planets.length >= 14) {
-      setEvent("⚠ Cisim sınırına ulaşıldı (14) — önce bir şeyler patlatın!");
+    if (planets.length >= MAX_BODIES) {
+      setEvent("⚠ Cisim sınırına ulaşıldı (" + MAX_BODIES + ") — önce bir şeyler patlatın!");
       return null;
     }
     var td = bodyTypeDefs[typeKey];
     // özellikler kullanıcı kaydırıcılarından ("⚙ Yeni kütle/boyut")
-    var mUse = Math.max(10, settings.newMass);
+    var mUse = Math.max(1e-4, settings.newMass);
     var RUse = typeKey === "karadelik"
-      ? Math.max(0.3, 2 * G * mUse / (C_LIGHT * C_LIGHT)) // olay ufku fizikten
+      ? bhRadius(mUse) // olay ufku fizikten
       : Math.max(0.1, settings.newSize);
     var names = { gezegen: "Gezegen", uydu: "Küçük Cisim", yildiz: "Yıldız", karadelik: "Kara Delik" };
     // kullanıcı panele isim yazdıysa onu kullan
@@ -1595,20 +2036,7 @@
       }
       labelColor = "#ffd980";
     } else if (typeKey === "karadelik") {
-      mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(RUse, 32, 24),
-        new THREE.MeshBasicMaterial({ color: 0x000000 })
-      );
-      var disk = new THREE.Mesh(
-        new THREE.RingGeometry(RUse * 2.4, RUse * 5.0, 48),
-        new THREE.MeshBasicMaterial({
-          color: 0xff8830, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending, depthWrite: false
-        })
-      );
-      disk.rotation.x = Math.PI / 2 - 0.35;
-      mesh.add(disk);
-      mesh.add(makeGlowSprite("rgba(150,80,255,0.3)", "rgba(80,40,160,0.12)", "rgba(0,0,0,0)", RUse * 7, 0.8));
+      mesh = makeBHMesh(RUse);
       labelColor = "#c9a0ff";
     } else {
       var cp = rockPalette[Math.floor(Math.random() * rockPalette.length)];
@@ -1644,6 +2072,155 @@
     planets.push(p);
     buildSelects();
     return p;
+  }
+
+  // ---------- Cismin madde yapısını / türünü yerinde değiştirme ----------
+  // kayac | gaz | yildiz | karadelik  → mesh ve bayrakları değiştirir,
+  // konum/hız/kütle/yörünge korunur (gezegeni yıldıza ya da kara deliğe çevir)
+  // ---------- Kara delik görünümü (v18.2) ----------
+  // Olay ufku R = 2GM/c² (görsel c). c bilerek küçük seçildiği için ufuk
+  // gerçekte olacağından çok büyüktür; 10⁵ M☉ gibi kütlelerde tüm sistemden
+  // büyük çıkıyordu. Çizilen ufuk yumuşak sınırlanır (≈40 M☉'ya kadar birebir).
+  var BH_R_MAX = 300;
+  function bhRadius(m) {
+    var rs = 2 * G * m / (C_LIGHT * C_LIGHT);
+    return Math.max(0.3, BH_R_MAX * Math.tanh(rs / BH_R_MAX));
+  }
+  // Gözlemcinin gördüğü: ufkun ~2.6 katı büyüklükte simsiyah GÖLGE ve onu
+  // saran ince, parlak FOTON HALKASI (EHT M87*/Sgr A* görüntüleri). Kamera
+  // yönüne dönük sprite; ışığı bükülmüş yığılma diski gölgenin üstüne çizilir.
+  var BH_SHADOW_TEX = null;
+  function bhShadowTex() {
+    if (BH_SHADOW_TEX) return BH_SHADOW_TEX;
+    var c = document.createElement("canvas"); c.width = c.height = 256;
+    var x = c.getContext("2d");
+    var g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0.0, "rgba(0,0,0,1)");
+    g.addColorStop(0.47, "rgba(0,0,0,1)");      // gölge (r = 2.6 R_ufuk)
+    g.addColorStop(0.505, "rgba(255,236,200,1)"); // foton halkası
+    g.addColorStop(0.56, "rgba(255,150,60,0.55)");
+    g.addColorStop(0.75, "rgba(160,60,20,0.12)");
+    g.addColorStop(1.0, "rgba(0,0,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    BH_SHADOW_TEX = ctex(c);
+    return BH_SHADOW_TEX;
+  }
+  // yığılma diski: içte beyaz-sıcak, dışa doğru soğuyan kızıl gaz
+  var BH_DISK_TEX = null;
+  function bhDiskTex() {
+    if (BH_DISK_TEX) return BH_DISK_TEX;
+    var c = document.createElement("canvas"); c.width = c.height = 512;
+    var x = c.getContext("2d");
+    var g = x.createRadialGradient(256, 256, 0, 256, 256, 256);
+    g.addColorStop(0.42, "rgba(255,250,235,1)");
+    g.addColorStop(0.5, "rgba(255,200,110,0.95)");
+    g.addColorStop(0.68, "rgba(240,110,40,0.6)");
+    g.addColorStop(0.88, "rgba(150,40,20,0.2)");
+    g.addColorStop(1.0, "rgba(0,0,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+    // türbülans halkaları
+    x.globalCompositeOperation = "destination-out";
+    for (var i = 0; i < 60; i++) {
+      x.strokeStyle = "rgba(0,0,0," + (0.08 + Math.random() * 0.25) + ")";
+      x.lineWidth = 1 + Math.random() * 3;
+      x.beginPath(); x.arc(256, 256, 110 + Math.random() * 140, 0, Math.PI * 2); x.stroke();
+    }
+    BH_DISK_TEX = ctex(c);
+    return BH_DISK_TEX;
+  }
+  function makeBHMesh(R) {
+    var mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 24), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    var shadow = new THREE.Sprite(new THREE.SpriteMaterial({ map: bhShadowTex(), transparent: true, depthWrite: false, fog: false }));
+    shadow.scale.setScalar(R * 2.6 * 2 / 0.47); // gölge yarıçapı = 2.6 R
+    shadow.renderOrder = 1;
+    mesh.add(shadow);
+    var disk = new THREE.Mesh(new THREE.RingGeometry(R * 3.0, R * 7.0, 96),
+      new THREE.MeshBasicMaterial({ map: bhDiskTex(), transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    disk.rotation.x = Math.PI / 2 - 0.35;
+    disk.renderOrder = 2; // gölgenin üstünde (merceklenmiş disk görünümü)
+    mesh.add(disk);
+    return mesh;
+  }
+
+  function buildBodyMesh(kind, R) {
+    var mesh, disk;
+    if (kind === "yildiz") {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 24), new THREE.MeshBasicMaterial({ map: makeSunTexture() }));
+      mesh.add(makeGlowSprite("rgba(255,220,140,0.85)", "rgba(255,160,60,0.3)", "rgba(255,120,30,0)", R * 6));
+      if (dynStarLights < 3) { mesh.add(new THREE.PointLight(0xffd9a0, 0.9, 0, 2)); dynStarLights++; }
+    } else if (kind === "karadelik") {
+      mesh = makeBHMesh(R);
+    } else if (kind === "gaz") {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 24),
+        new THREE.MeshStandardMaterial({ map: makeBandedTexture(["#c8a06a", "#e8d0a8", "#b07850", "#e0c090", "#a06840"]), roughness: 0.9, metalness: 0 }));
+    } else { // kayac
+      var cp = rockPalette[Math.floor(Math.random() * rockPalette.length)];
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 24),
+        new THREE.MeshStandardMaterial({ map: makeRockyTexture(cp[0], cp[1], 70), roughness: 0.92, metalness: 0 }));
+    }
+    return mesh;
+  }
+
+  // ---------- Madde türü (v20) ----------
+  var GAS_NAMES = { "Jüpiter": 1, "Satürn": 1, "Uranüs": 1, "Neptün": 1 };
+  function bodyKind(b) {
+    if (!b) return null;
+    if (b.isBH) return "karadelik";
+    if (b.isStar || b === sunBody) return "yildiz";
+    return b.kind || (GAS_NAMES[b.name] ? "gaz" : "kayac");
+  }
+  // Dönüşümde türün alabileceği en büyük kütle (M☉): en ağır yıldızlar ~20
+  // (görsel c ile daha ağırı kendi ufkunun içinde kalır), kahverengi cüce
+  // sınırı ~0.075 (≈80 Jüpiter), kayaç ~10⁻⁴ (≈33 Dünya).
+  var MORPH_CAP = { yildiz: 20, gaz: 0.075, kayac: 1e-4 };
+  function rsSim(m) { return 2 * G * m / (C_LIGHT * C_LIGHT); }
+  // türün kütle–yarıçap ilişkisi (görsel ölçekte): anakol yıldızı R ∝ M^0.8 / M^0.57,
+  // gaz devleri ~Jüpiter boyu, kayaçlar R ∝ M^0.27
+  function morphRadius(kind, m) {
+    var x = m / M_SUN0;
+    if (kind === "yildiz") return 55 * Math.pow(x, x < 1 ? 0.8 : 0.57);
+    if (kind === "gaz") return 5.5 * Math.min(1.1, Math.max(0.35, Math.pow(m / 9534, 0.3)));
+    return 0.5 * Math.pow(Math.max(m, 1e-3) / 30, 0.27);
+  }
+
+  function morphBody(b, kind, silent) {
+    if (!b || b === sunBody) return;
+    if (bodyKind(b) === kind) return;
+    var newR = b.R, note = "";
+    if (kind === "karadelik") newR = bhRadius(b.m); // olay ufku
+    else {
+      // v20: kara delikten (ya da kendi ufkuna sığmayan cisimden) dönüşüm.
+      // Eskiden yarıçap ufuk boyunda kalıyordu → cisim hâlâ r ≤ 2GM/c²
+      // olduğu için ilk düzenlemede yeniden kara deliğe çöküyordu.
+      var cap = MORPH_CAP[kind] * M_SUN0;
+      // kara delikten geliyorsa, kendi ufkuna sığmıyorsa ya da tür için fazla
+      // ağırsa (ör. 10 M☉'lik "gaz devi") kütle/yarıçap türe uygun kurulur
+      if (b.isBH || b.R <= 1.3 * rsSim(b.m) || b.m > cap) {
+        if (b.m > cap) {
+          note = " (kütlenin fazlası dışarı atıldı: " + num4(b.m / M_SUN0) + " → " + num4(cap / M_SUN0) + " M☉)";
+          b.m = cap;
+        }
+        newR = Math.max(morphRadius(kind, b.m), 1.3 * rsSim(b.m));
+      }
+    }
+    b.kind = kind;
+    var nm = buildBodyMesh(kind, newR);
+    nm.position.copy(b.mesh.position);
+    nm.rotation.copy(b.mesh.rotation);
+    scene.remove(b.mesh);
+    disposeTree(b.mesh);
+    b.mesh = nm; scene.add(nm);
+    b.R = newR; b.R0 = newR; b.heat = 0;
+    b.isStar = (kind === "yildiz");
+    b.isBH = (kind === "karadelik");
+    if (b === focusBody) { syncBodyEditors(b); updateFocusCard(); }
+    if (!silent) {
+      var msg = { yildiz: "⭐ " + b.name + " bir YILDIZA dönüştü — çekirdekte hidrojen füzyonu başladı!",
+                  karadelik: "⚫ " + b.name + " çöküp KARA DELİĞE dönüştü! (r = olay ufku)",
+                  gaz: "🪐 " + b.name + " bir gaz devine dönüştü", kayac: "🪨 " + b.name + " kayaç yapıya döndü" }[kind];
+      if (msg) setEvent(msg + note);
+    }
+    staticDirty = true;
   }
 
   // ---------- Ekleme yarıçapı önizleme halkası ----------
@@ -1863,7 +2440,7 @@
       }
       if (hit) {
         if (hit.isBH) {
-          hit.m += m.mass * 0.5; // yutulan kütlenin yarısı olay ufkuna katılır
+          absorbInto(hit, m.mass, m.vel); // kara delik meteorun tamamını yutar
           addFlash(m.pos, 2);
           setEvent("⚫ Meteor olay ufkunu aştı — kara delik büyüdü (m=" + hit.m.toFixed(0) + ")");
           removeMeteor(i);
@@ -1876,8 +2453,9 @@
           continue;
         }
         // ÇARPMANIN CİSME ETKİSİ: kütle katımı, momentum tepmesi, ısınma
-        hit.m += m.mass * 0.5;
-        hit.vel.addScaledVector(m.vel, m.mass / (hit.m + m.mass));
+        // eskiden: hız, çarpılanın kendi momentumu hesaba katılmadan
+        // m·u/(M+m) kadar artırılıyordu (momentum korunmuyordu)
+        absorbInto(hit, m.mass * 0.5, m.vel);
         hit.heat = 1;
         addFlash(m.pos, 4 + m.mass / 15);
         addRipple(m.pos.x, m.pos.z, 1 + m.mass / 60);
@@ -1936,26 +2514,41 @@
   }
 
   // ---------- Izgara ve kafes güncelleme ----------
-  // Görünmez katkıları atlamak için kaynak başına etki yarıçapı:
-  // m/√d² < CUT olan mesafede katkı kırpılır (sınırda süreklilik için
-  // CUT çıkarılır). Küçük kütleler yalnızca yakın köşeleri günceller.
-  var WARP_CUT = 0.2;
 
+  // kaynaklar her karede yeniden nesne üretmeden, yeniden kullanılan
+  // dizilere yazılır (çöp toplayıcı baskısı yok)
+  var CAGE_STRONG_KAPPA = 60; // bunun üstü "güçlü" kaynak: seri bileşke
+  var _wsrc = { n: 0, nStrong: 0, h2: new Float64Array(64), x: new Float64Array(64), y: new Float64Array(64), z: new Float64Array(64), k: new Float64Array(64) };
   function collectWarpSources() {
-    var list = [];
-    var warp = settings.warp * 0.16; // 10× ölçekte kuyu derinliği
-    function push(x, y, z, m, soft) {
-      if (m <= 0) return;
-      var rInf = m / WARP_CUT;
-      list.push({
-        x: x, y: y, z: z, m: m, soft2: soft * soft,
-        maxR2: rInf * rInf,
-        latR2: 42000 * m // kafes için (yerdeğiştirme ~ m/d² eşiği)
-      });
+    var S = _wsrc; S.n = 0;
+    // κ = GM · (Güneş'in κ'sı / GM☉) · bükülme · abartma
+    var base = settings.warp * CAGE_KAPPA_SUN / 20000;
+    function push(p, m, ex, pass, rh) {
+      var k = base * G * m * ex;
+      if (!(k >= CAGE_MIN_KAPPA)) return;
+      if ((k >= CAGE_STRONG_KAPPA || rh > 0) !== (pass === 0)) return; // kara delik daima güçlü
+      // v18.1: görsel doygunluk. Güneş kütlesi ×80 gibi değerlerde κ kafesin
+      // boyutunu aşıyor, tüm kafes küçük bir yumağa çöküyordu. κ yumuşak
+      // sınırlanır (1× Güneş'te etkisi < %1); parlaklık derinliği göstermeyi sürdürür.
+      k = CAGE_KAPPA_MAX * Math.tanh(k / CAGE_KAPPA_MAX);
+      if (S.n === S.x.length) { // kapasiteyi ikiye katla
+        ["x", "y", "z", "k", "h2"].forEach(function (f) { var a = new Float64Array(S.n * 2); a.set(S[f]); S[f] = a; });
+      }
+      S.x[S.n] = p.x; S.y[S.n] = p.y; S.z[S.n] = p.z; S.k[S.n] = k;
+      S.h2[S.n] = rh ? rh * rh : 0; S.n++;
     }
-    bodies.forEach(function (b) { push(b.pos.x, b.pos.y, b.pos.z, warp * b.gridMass(), b.gridSoft); });
-    meteors.forEach(function (m) { push(m.pos.x, m.pos.y, m.pos.z, warp * m.mass, m.gridSoft); });
-    return list;
+    // iki geçiş: önce güçlü kaynaklar (dizinin başına), sonra zayıflar
+    for (var pass = 0; pass < 2; pass++) {
+      for (var i = 0; i < bodies.length; i++) {
+        var b = bodies[i];
+        if (!(b.m > 0)) continue;         // yapay uydu vb.: ihmal edilebilir
+        var stellar = b === sunBody || b.isStar || b.isBH;
+        push(b.pos, b.m, stellar ? 1 : settings.massEx, pass, b.isBH ? b.R : 0);
+      }
+      for (var j = 0; j < meteors.length; j++) push(meteors[j].pos, meteors[j].mass, settings.massEx, pass);
+      if (pass === 0) S.nStrong = S.n;
+    }
+    return S;
   }
 
   // ---------- Odak / takip sistemi ----------
@@ -1972,7 +2565,7 @@
     if (b) {
       prevFocusPos.copy(b.pos);
       if (jump) {
-        var dist = Math.max((b.R || 1) * 6, 50);
+        var dist = Math.max((b.R || 1) * (b.isBH ? 16 : 4), 1.5); // kara delik: diskiyle birlikte görünsün
         camera.position.copy(b.pos)
           .add(new THREE.Vector3(0.7, 0.45, 0.7).normalize().multiplyScalar(dist));
       }
@@ -1994,13 +2587,15 @@
     if (!focusBody) return;
     var b = focusBody;
     $("fcName").textContent = b.name;
+    updateKindUI(b);
     $("fcOrbit").textContent = b === sunBody ? "merkez"
-      : b.isMoon ? b.parent.name + " + " + fmtLen(b.orbitR)
-      : b.orbitR ? fmtLen(b.orbitR) + " (başlangıç)"
+      : b.isMoon ? b.parent.name + " + " + fmtLen(b.orbitPhys) + " (görselde büyütülmüş)"
+      : b.orbitR ? (b.orbitR / 580).toFixed(2) + " AU sim" +
+          (b.aAU ? " · gerçek " + b.aAU + " AU" : " (başlangıç)")
       : fmtLen(b.pos.length()) + " (anlık)";
     var v = b.vel ? b.vel.length() : 0;
     $("fcSpeed").textContent = fmtSpeed(v);
-    $("fcMass").textContent = fmtMass(b.m);
+    $("fcMass").textContent = fmtMassUnit(b.m);
     var rate;
     if (b === sunBody) rate = rateOf(-G * M_SUN / R_SUN, 0);
     else if (b.isMoon) {
@@ -2009,18 +2604,22 @@
                     - G * b.parent.m / b.orbitR
                     - G * b.m / b.R, b.parent.vel ? b.parent.vel.length() : 0);
     } else rate = planetClockRate(b);
-    var d = (rate / earthSurfaceRate() - 1) * 100;
-    $("fcClock").textContent = b === earth
-      ? "referans"
-      : (d > 0 ? "+" : "") + d.toFixed(2) + "% " + (d > 0 ? "ileri" : "geri");
+    $("fcClock").textContent = b === earth ? "referans" : clockRelText(rate, earthSurfaceRate());
 
     // ek fizik: periyot, kaçış hızı, yüzey çekimi, Schwarzschild yarıçapı
     var T = null;
-    if (b.isMoon) T = 2 * Math.PI * Math.sqrt(Math.pow(b.orbitR, 3) / (G * (b.parent.moonM || b.parent.m)));
-    else if (b !== sunBody) T = 2 * Math.PI * Math.sqrt(Math.pow(b.orbitR, 3) / (G * M_SUN));
-    $("fcPeriod").textContent = T ? fmtTime(T) : "—";
-    // yüzey nicelikleri SI kütle/yarıçap ve gerçek G ile hesaplanır
-    var mKg = b.m * SI.M, rM = b.R * SI.L;
+    if (b.isMoon) T = b.Tmoon;
+    else if (b !== sunBody && b.orbitR) T = 2 * Math.PI * Math.sqrt(Math.pow(b.orbitR, 3) / (G * M_SUN));
+    else if (b !== sunBody && centralOn) {
+      // serbest cisim: anlık durumdan yarı-büyük eksen (vis-viva)
+      var inv = 2 / b.pos.length() - v * v / (G * M_SUN);
+      if (inv > 0) T = 2 * Math.PI * Math.sqrt(Math.pow(1 / inv, 3) / (G * M_SUN));
+    }
+    $("fcPeriod").textContent = T ? fmtTime(T) +
+      (b.Treal && Math.abs(b.Treal * 31557600 / (T * SI.T) - 1) > 0.02 ? " sim · gerçek " + b.Treal + " yıl" : "") : "—";
+    // yüzey nicelikleri SI kütle, FİZİKSEL yarıçap (görsel büyütme hariç)
+    // ve gerçek G ile hesaplanır; kara delikte yarıçap olay ufkudur
+    var mKg = b.m * SI.M, rM = b.isBH ? 2 * SI.G * mKg / 9e16 : physR(b) * SI.L;
     $("fcEsc").textContent = fmtExp(Math.sqrt(2 * SI.G * mKg / rM), "m/s");
     $("fcGrav").textContent = fmtExp(SI.G * mKg / (rM * rM), "m/s²");
     $("fcRs").textContent = fmtExp(2 * SI.G * mKg / 9e16, "m"); // c = 3×10⁸ m/s
@@ -2124,7 +2723,46 @@
   renderer.domElement.addEventListener("pointerdown", function (e) {
     downXY = [e.clientX, e.clientY];
   });
+  // v20: cisim seçimi ekran uzayında toleranslı — uzaktaki birkaç piksellik
+  // gezegenler de imleç ~16 px yakındayken seçilebilir (eskiden tam isabet gerekiyordu)
+  var _pv = new THREE.Vector3();
+  function pickBody(ndcX, ndcY) {
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+    var hits = raycaster.intersectObjects(focusList.map(function (f) { return f.body.mesh; }), true);
+    if (hits.length) {
+      for (var obj = hits[0].object; obj; obj = obj.parent) {
+        for (var i = 0; i < focusList.length; i++) if (focusList[i].body.mesh === obj) return focusList[i];
+      }
+    }
+    var W = viewW(), H = viewH(), px = (ndcX + 1) * W / 2, py = (1 - ndcY) * H / 2;
+    var best = null, bestD = 16;
+    for (var j = 0; j < focusList.length; j++) {
+      var b = focusList[j].body;
+      _pv.copy(b.pos).project(camera);
+      if (_pv.z > 1) continue; // kameranın arkasında
+      var d = Math.hypot((_pv.x + 1) * W / 2 - px, (1 - _pv.y) * H / 2 - py) + (b.isMoon ? 8 : 0); // eşitlikte gezegen öncelikli
+      if (d < bestD) { bestD = d; best = focusList[j]; }
+    }
+    return best;
+  }
+  var hoverTip = document.createElement("div");
+  hoverTip.id = "hoverTip";
+  document.body.appendChild(hoverTip);
+  var hoverT = 0;
   renderer.domElement.addEventListener("pointermove", function (e) {
+    if (aimMode === "none" && !e.buttons) {
+      var now = performance.now();
+      if (now - hoverT > 60) {
+        hoverT = now;
+        var f = pickBody((e.clientX / viewW()) * 2 - 1, -(e.clientY / viewH()) * 2 + 1);
+        if (f) {
+          hoverTip.textContent = f.name;
+          hoverTip.style.left = (e.clientX + 14) + "px"; hoverTip.style.top = (e.clientY + 10) + "px";
+          hoverTip.classList.add("show");
+        } else hoverTip.classList.remove("show");
+        renderer.domElement.style.cursor = f ? "pointer" : "";
+      }
+    } else if (hoverTip.classList.contains("show")) hoverTip.classList.remove("show");
     if (aimMode !== "place") return;
     var pt = eclipticPoint((e.clientX / viewW()) * 2 - 1, -(e.clientY / viewH()) * 2 + 1);
     if (pt) updatePlacePreview(pt);
@@ -2143,69 +2781,119 @@
       return;
     }
     if (aimMode === "throw") { launchFromMouse(ndcX, ndcY); return; }
-    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-    var meshes = focusList.map(function (f) { return f.body.mesh; });
-    var hits = raycaster.intersectObjects(meshes, true);
-    if (!hits.length) { setFocus(null); return; } // boşluğa tıklama = seçimi bırak
-    var obj = hits[0].object;
-    while (obj) {
-      for (var i = 0; i < focusList.length; i++) {
-        if (focusList[i].body.mesh === obj) {
-          setFocus(focusList[i].body, false);
-          setEvent("🎥 Kamera " + focusList[i].name + " cismini izliyor (Esc = bırak)");
-          return;
-        }
-      }
-      obj = obj.parent;
-    }
+    var f = pickBody(ndcX, ndcY);
+    if (!f) { setFocus(null); return; } // boşluğa tıklama = seçimi bırak
+    hoverTip.classList.remove("show");
+    setFocus(f.body, false);
+    setEvent("🎥 Kamera " + f.name + " cismini izliyor (Esc = bırak)");
   });
+  // F / Shift+F: sıradaki / önceki cisme odaklan
+  function cycleFocus(dir) {
+    if (!focusList.length) return;
+    var i = -1;
+    for (var k = 0; k < focusList.length; k++) if (focusList[k].body === focusBody) i = k;
+    var n = focusList[(i + dir + focusList.length) % focusList.length];
+    setFocus(n.body, true);
+    setEvent("🎥 Kamera " + n.name + " cismini izliyor (Esc = bırak)");
+  }
 
   // ---------- Arayüz ----------
   function $(id) { return document.getElementById(id); }
 
   var staticDirty = true;
 
-  function bindSlider(id, key, fmt) {
-    var el = $(id), out = $(id + "V");
-    function show() {
-      out.textContent = fmt ? fmt(settings[key]) : settings[key].toFixed(1);
-    }
+  // metinden ilk sayıyı çeker ("60.9 km/s" → 60.9, "3.34e10 ⊕" → 3.34e10)
+  function boxNum(s) {
+    var m = (s || "").replace(",", ".").match(/-?\d*\.?\d+(?:e[-+]?\d+)?/i);
+    return m ? parseFloat(m[0]) : NaN;
+  }
+  // kaydırıcı + yazılabilir değer kutusu. fmt: sim→metin, parse: metin→sim (ya da null)
+  function bindSlider(id, key, fmt, parse, after) {
+    var el = $(id), out = $(id + "V"), isInp = out && out.tagName === "INPUT";
+    function str(v) { return fmt ? fmt(v) : v.toFixed(1); }
+    function show() { if (isInp) out.value = str(settings[key]); else out.textContent = str(settings[key]); }
     el.addEventListener("input", function () {
       settings[key] = parseFloat(el.value);
-      show();
+      if (!(isInp && document.activeElement === out)) show();
+      staticDirty = true;
+      if (after) after();
+    });
+    if (isInp && parse) {
+      var commit = function () {
+        var v = parse(out.value);
+        if (v === null || !isFinite(v)) { show(); return; }
+        settings[key] = v;
+        el.value = v;   // kaydırıcı aralık dışıysa görsel olarak kırpılır (değer korunur)
+        show();
+        staticDirty = true;
+        if (after) after();
+      };
+      out.addEventListener("keydown", function (e) { if (e.key === "Enter") { commit(); this.blur(); } });
+      out.addEventListener("blur", commit);
+    }
+    show();
+  }
+  var pNum = function (s) { var n = boxNum(s); return isFinite(n) ? n : null; };
+  bindSlider("timeScale", "timeScale", fmtRate, parseRate, function () {
+    if (document.activeElement !== $("tsView")) $("tsView").value = fmtRate(settings.timeScale);
+    $("timeScale").value = settings.timeScale;
+  });
+  bindSlider("warp", "warp", function (v) { return v.toFixed(1) + "×"; }, pNum);
+  (function bindMassEx() {
+    var el = $("massEx"), out = $("massExV");
+    if (!el) return;
+    function show() {
+      out.value = (settings.massEx === 1 ? T("1× (gerçek)") : num4(settings.massEx) + "×");
+    }
+    el.value = Math.log10(settings.massEx);
+    el.addEventListener("input", function () {
+      settings.massEx = Math.pow(10, parseFloat(el.value));
+      if (settings.massEx > 0.98 && settings.massEx < 1.02) settings.massEx = 1;
+      if (document.activeElement !== out) show();
       staticDirty = true;
     });
-    show(); // SI birimli ilk değer
-  }
-  bindSlider("timeScale", "timeScale", function (v) { return v.toFixed(1) + "×"; });
-  bindSlider("warp", "warp", function (v) { return v.toFixed(1) + "×"; });
-  bindSlider("massEx", "massEx", function (v) { return v.toFixed(1) + "×"; });
-  bindSlider("meteorSpeed", "meteorSpeed", fmtSpeed);
-  bindSlider("meteorMass", "meteorMass", fmtMass);
-  bindSlider("addRadius", "addRadius", fmtLen);
-  $("addRadius").addEventListener("input", showAddPreview);
+    function commit() {
+      var n = boxNum(out.value);
+      if (isFinite(n) && n > 0) { settings.massEx = n; el.value = Math.log10(n); }
+      show(); staticDirty = true;
+    }
+    out.addEventListener("keydown", function (e) { if (e.key === "Enter") { commit(); this.blur(); } });
+    out.addEventListener("blur", commit);
+    show();
+  })();
+  bindSlider("meteorSpeed", "meteorSpeed", function (v) { return vToKms(v).toFixed(1) + " km/s"; },
+    function (s) { var n = boxNum(s); return isFinite(n) ? kmsToV(n) : null; });
+  bindSlider("meteorMass", "meteorMass", function (v) { return num4(mToEarth(v)) + " ⊕"; },
+    function (s) { var n = boxNum(s); return isFinite(n) ? earthToM(n) : null; });
+  bindSlider("addRadius", "addRadius", function (v) { return num4(v * SI.L / 1000) + " km"; },
+    function (s) { var n = boxNum(s); return isFinite(n) ? n * 1000 / SI.L : null; }, showAddPreview);
 
-  // Kütle kaydırıcıları LOGARİTMİK: gerçekçi oranlarda Merkür'ün 3'ü ile
-  // kara deliğin 20000'i aynı kaydırıcıda seçilebilir olmalı.
-  var MASS_MIN = 1, MASS_MAX = 30000, MASS_LOG = Math.log(MASS_MAX / MASS_MIN);
+  // Kütle kaydırıcıları LOGARİTMİK; limit yok (≈10¹² sim ≈ 2×10³⁵ kg'a kadar)
+  var MASS_MIN = 0.1, MASS_MAX = 1e12, MASS_LOG = Math.log(MASS_MAX / MASS_MIN);
   function sliderToMass(v) { return MASS_MIN * Math.exp((v / 100) * MASS_LOG); }
   function massToSlider(m) {
     return 100 * Math.log(Math.max(MASS_MIN, Math.min(MASS_MAX, m)) / MASS_MIN) / MASS_LOG;
   }
   (function bindNewMassLog() {
     var el = $("newMass"), out = $("newMassV");
-    function show() { out.textContent = fmtMass(settings.newMass); }
+    function show() { if (document.activeElement !== out) out.value = num4(mToEarth(settings.newMass)) + " ⊕"; }
     el.addEventListener("input", function () {
-      settings.newMass = sliderToMass(parseFloat(el.value));
-      show();
-      staticDirty = true;
+      settings.newMass = sliderToMass(parseFloat(el.value)); show(); staticDirty = true;
     });
+    var commit = function () {
+      var n = boxNum(out.value);
+      if (isFinite(n)) { settings.newMass = earthToM(n); el.value = massToSlider(settings.newMass); }
+      out.value = num4(mToEarth(settings.newMass)) + " ⊕"; staticDirty = true;
+    };
+    out.addEventListener("keydown", function (e) { if (e.key === "Enter") { commit(); this.blur(); } });
+    out.addEventListener("blur", commit);
     el.value = massToSlider(settings.newMass);
-    show();
+    out.value = num4(mToEarth(settings.newMass)) + " ⊕";
   })();
 
-  bindSlider("newSize", "newSize", fmtLen);
-  bindSlider("newSpeedPct", "newSpeedPct", function (v) { return "%" + v.toFixed(0); });
+  bindSlider("newSize", "newSize", function (v) { return num4(rToKm(v)) + " km"; },
+    function (s) { var n = boxNum(s); return isFinite(n) ? kmToR(n) : null; });
+  bindSlider("newSpeedPct", "newSpeedPct", function (v) { return "%" + v.toFixed(0); }, pNum);
 
   function bindCheck(id, key) {
     $(id).addEventListener("change", function (e) {
@@ -2276,27 +2964,44 @@
   });
 
   // Zaman hızı adımları (araç çubuğu − / +)
-  var TIME_STEPS = [0, 1, 2, 4, 8, 16, 32, 64];
   function setTimeScale(v) {
+    v = Math.max(0, v);
     settings.timeScale = v;
     $("timeScale").value = v;
-    $("timeScaleV").textContent = v.toFixed(1) + "×";
-    $("tsView").textContent = (v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)) + "×";
+    if (document.activeElement !== $("timeScaleV")) $("timeScaleV").value = fmtRate(v);
+    if (document.activeElement !== $("tsView")) $("tsView").value = fmtRate(v);
     staticDirty = true;
   }
-  function stepTime(dir) {
-    var idx = 0;
-    for (var i = 0; i < TIME_STEPS.length; i++) {
-      if (TIME_STEPS[i] <= settings.timeScale + 0.001) idx = i;
-    }
-    idx = Math.max(0, Math.min(TIME_STEPS.length - 1, idx + dir));
-    setTimeScale(TIME_STEPS[idx]);
-  }
-  $("tbSlower").addEventListener("click", function () { stepTime(-1); });
-  $("tbFaster").addEventListener("click", function () { stepTime(1); });
-  $("timeScale").addEventListener("input", function () {
-    $("tsView").textContent = settings.timeScale.toFixed(1) + "×";
+  // − / + : o anki hızı yarıya indir / iki katına çıkar
+  $("tbSlower").addEventListener("click", function () {
+    setTimeScale(settings.timeScale <= 0.0001 ? 0 : settings.timeScale / 2);
   });
+  $("tbFaster").addEventListener("click", function () {
+    setTimeScale(settings.timeScale <= 0 ? 0.05 : settings.timeScale * 2);
+  });
+  // yazarak hız: "3 gün", "5 saat", "2 ay", "10 dakika"… (birim → gerçek saniye)
+  var RATE_UNITS = { salise: 0.01, saniye: 1, sn: 1, saat: 3600, dakika: 60, dk: 60, "gün": 86400, gun: 86400, ay: 2629800, "yıl": 31557600, yil: 31557600,
+    // English (v19)
+    cs: 0.01, s: 1, sec: 1, second: 1, seconds: 1, min: 60, minute: 60, minutes: 60, h: 3600, hr: 3600, hour: 3600, hours: 3600,
+    d: 86400, day: 86400, days: 86400, mo: 2629800, month: 2629800, months: 2629800, y: 31557600, yr: 31557600, year: 31557600, years: 31557600 };
+  function parseRate(str) {
+    str = (str || "").toLowerCase().replace(",", ".").trim();
+    var m = str.match(/([0-9.]+)\s*([a-zçğıöşü]*)/i);
+    if (!m) return null;
+    var num = parseFloat(m[1]); if (!isFinite(num)) return null;
+    var u = RATE_UNITS[m[2]] || 86400; // birim yazılmazsa gün varsay
+    return (num * u) / SI.T; // → timeScale
+  }
+  function commitRate() {
+    var v = parseRate($("tsView").value);
+    if (v !== null) setTimeScale(v); else $("tsView").value = fmtRate(settings.timeScale);
+  }
+  $("tsView").addEventListener("keydown", function (e) { if (e.key === "Enter") { commitRate(); this.blur(); } });
+  $("tsView").addEventListener("blur", commitRate);
+  $("timeScale").addEventListener("input", function () {
+    if (document.activeElement !== $("tsView")) $("tsView").value = fmtRate(settings.timeScale);
+  });
+  $("tsView").value = fmtRate(settings.timeScale); // ilk yük
   $("aimNone").addEventListener("click", function () { setAimMode("none"); });
   $("aimOn").addEventListener("click", function () { setAimMode("throw"); });
   $("placeOn").addEventListener("click", function () { setAimMode("place"); });
@@ -2304,10 +3009,10 @@
   // tür değişince o türün varsayılan kütle/boyutu kaydırıcılara yüklenir
   var typeDefaults = {
     meteor: { m: 15, R: 1.5 },
-    gezegen: { m: 60, R: 4.8 },
-    uydu: { m: 15, R: 2.1 },
-    yildiz: { m: 3000, R: 13.5 },
-    karadelik: { m: 8000, R: 4.0 }
+    gezegen: { m: 30, R: 0.5 },            // Dünya benzeri
+    uydu: { m: 0.37, R: 0.14 },            // Ay benzeri küçük cisim
+    yildiz: { m: 0.15 * M_SUN, R: 8.3 },   // kırmızı cüce: 0.15 M☉, 0.15 R☉
+    karadelik: { m: 0.4 * M_SUN, R: 4.0 }
   };
   function applyTypeDefaults() {
     var d = typeDefaults[$("throwType").value];
@@ -2315,9 +3020,9 @@
     settings.newMass = d.m;
     settings.newSize = d.R;
     $("newMass").value = massToSlider(d.m);
-    $("newMassV").textContent = fmtMass(d.m);
+    $("newMassV").value = num4(mToEarth(d.m)) + " ⊕";
     $("newSize").value = d.R;
-    $("newSizeV").textContent = fmtLen(d.R);
+    $("newSizeV").value = num4(rToKm(d.R)) + " km";
   }
   $("throwType").addEventListener("change", function () {
     applyTypeDefaults();
@@ -2325,43 +3030,149 @@
   });
   $("fcDrop").addEventListener("click", function () { dropIntoSun(focusBody); });
 
-  // Odaklanılan cismin fizik parametrelerini düzenleme
-  function bindBodyEdit(id, fmt, apply) {
-    var el = $(id), out = $(id + "V");
-    el.addEventListener("input", function () {
-      if (!focusBody || focusBody === sunBody) return;
-      var v = parseFloat(el.value);
-      out.textContent = fmt(v);
-      apply(focusBody, v);
-      staticDirty = true;
-    });
+  // Odaklanılan cismin fizik parametrelerini düzenleme (GÜNEŞ DAHİL).
+  // Her değer hem kaydırıcıyla hem de yanındaki kutuya yazıp Enter'a basarak
+  // değiştirilebilir. Kütle Dünya kütlesi (⊕), hız km/s, boyut km cinsindendir.
+  function setBHRadius(b) {
+    b.R = bhRadius(b.m);
+    if (b.R0) b.mesh.scale.setScalar(b.R / b.R0);
   }
-  bindBodyEdit("fcMassEdit", function (v) { return fmtMass(sliderToMass(v)); }, function (b, v) {
-    b.m = sliderToMass(v); // dinamik, çarpışma eşiği, kuyu derinliği ve saat oranı canlı değişir
+  function checkCollapse(b) {
+    if (!b || b.isBH || b === sunBody) return;
+    if (b.R <= 2 * G * b.m / (C_LIGHT * C_LIGHT)) morphBody(b, "karadelik");
+  }
+  function editApply(b, key, v) {
+    if (!b) return;
+    if (key === "mass") {
+      b.m = Math.max(v, 1e-6);
+      if (b === sunBody) M_SUN = b.m;      // merkezi kütle de güncellenir
+      // v18.2: kara deliğin ufku kütleyle birlikte değişir (eskiden kütle
+      // artırılınca ufuk eski boyutta kalıyor, kara delik görünmüyordu)
+      if (b.isBH) setBHRadius(b);
+      checkCollapse(b);
+    } else if (key === "speed") {
+      if (!b.vel) return;
+      if (b.vel.lengthSq() < 1e-9) b.vel.set(0, 0, 1);
+      b.vel.setLength(Math.max(v, 0.001));
+      b.noKeeper = true;
+    } else if (key === "size") {
+      if (b.isBH) { // ufuk serbest seçilemez: R = 2GM/c²
+        setBHRadius(b);
+        setEvent("⚫ Kara deliğin boyutu kütlesiyle belirlenir (olay ufku r = 2GM/c²)");
+        if (b === focusBody) syncBodyEditors(b);
+        staticDirty = true;
+        return;
+      }
+      b.R = Math.max(v, 1e-4);
+      if (b === sunBody) R_SUN = b.R;      // Güneş yarıçapı fiziği de güncellenir
+      if (b.R0) b.mesh.scale.setScalar(b.R / b.R0);
+      checkCollapse(b);
+    }
+    staticDirty = true;
+  }
+  // görüntü birimi ↔ sim birimi dönüşümleri
+  function mToEarth(m) { return m * SI.M / KG_DUNYA; }
+  function earthToM(e) { return e * KG_DUNYA / SI.M; }
+  function vToKms(v) { return v * SI.V / 1000; }
+  function kmsToV(k) { return k * 1000 / SI.V; }
+  // görsel yarıçap ↔ fiziksel km (varsayılan büyütme R_VIS)
+  function rToKm(R) { return R * SI.L / 1000 / R_VIS; }
+  function kmToR(km) { return km * 1000 * R_VIS / SI.L; }
+  // odaktaki cisim kendi büyütmesiyle (cüce gezegenler daha çok büyütülmüş)
+  function fRToKm(R) { return R * SI.L / 1000 / visOf(focusBody); }
+  function fKmToR(km) { return km * 1000 * visOf(focusBody) / SI.L; }
+  function num4(x) {
+    if (!isFinite(x)) return "0";
+    return (Math.abs(x) >= 1e5 || (x !== 0 && Math.abs(x) < 1e-3))
+      ? x.toExponential(2) : String(parseFloat(x.toPrecision(4)));
+  }
+  // kaydırıcı + yazılabilir değer kutusu bağla
+  function bindEditable(slide, val, key, toDisp, fromDisp, fromSlide, toSlide, cur) {
+    var sl = $(slide), inp = $(val);
+    sl.addEventListener("input", function () {
+      if (!focusBody) return;
+      var simv = fromSlide(parseFloat(sl.value));
+      editApply(focusBody, key, simv);
+      if (document.activeElement !== inp) inp.value = num4(toDisp(simv));
+      updateFocusCard();
+    });
+    function commit() {
+      if (!focusBody) return;
+      var d = parseFloat((inp.value || "").replace(",", "."));
+      if (!isFinite(d)) { inp.value = num4(toDisp(cur(focusBody))); return; }
+      var simv = fromDisp(d);
+      editApply(focusBody, key, simv);
+      sl.value = toSlide(simv);
+      inp.value = num4(d);
+      updateFocusCard();
+    }
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { commit(); this.blur(); } });
+    inp.addEventListener("blur", commit);
+  }
+  var idV = function (v) { return v; };
+  bindEditable("fcMassEdit", "fcMassEditV", "mass", mToEarth, earthToM, sliderToMass, massToSlider, function (b) { return b.m; });
+  bindEditable("fcSpeedEdit", "fcSpeedEditV", "speed", vToKms, kmsToV, idV, idV, function (b) { return b.vel ? b.vel.length() : 0; });
+  bindEditable("fcSizeEdit", "fcSizeEditV", "size", fRToKm, fKmToR, idV, idV, function (b) { return b.R; });
+
+  // Madde yapısı / dönüşüm — Güneş dahil (Güneş için merkezi swap ile)
+  function applyKind(k) {
+    if (!k || !focusBody || bodyKind(focusBody) === k) return;
+    if (focusBody === sunBody) {
+      $("throwType").value = { kayac: "gezegen", gaz: "gezegen", yildiz: "yildiz", karadelik: "karadelik" }[k];
+      executeSwap(sunBody);
+    } else {
+      morphBody(focusBody, k);
+    }
+    updateKindUI(focusBody);
+  }
+  document.querySelectorAll("#fcKinds button").forEach(function (btn) {
+    btn.addEventListener("click", function () { applyKind(btn.getAttribute("data-k")); });
   });
-  bindBodyEdit("fcSpeedEdit", fmtSpeed, function (b, v) {
-    if (!b.vel || b.isMoon) return;
-    if (b.vel.lengthSq() < 1e-6) b.vel.set(0, 0, 1);
-    b.vel.setLength(Math.max(v, 0.01));
-    b.noKeeper = true; // kullanıcı yörüngeyle oynuyor: bekçi devre dışı
+  var KIND_BADGE = { kayac: "🪨 Kayaç", gaz: "🪐 Gaz devi", yildiz: "⭐ Yıldız", karadelik: "⚫ Kara delik" };
+  function updateKindUI(b) {
+    var k = bodyKind(b);
+    $("fcKind").textContent = b === sunBody ? "☀ Yıldız (merkez)" : (KIND_BADGE[k] || "");
+    document.querySelectorAll("#fcKinds button").forEach(function (btn) {
+      var on = btn.getAttribute("data-k") === k;
+      btn.classList.toggle("active", on);
+      btn.disabled = on;
+    });
+    // kara delik: boyut = olay ufku, elle ayarlanamaz
+    var bh = !!(b && b.isBH);
+    $("fcSizeEdit").disabled = bh; $("fcSizeEditV").disabled = bh;
+    $("fcSizeRow").title = bh ? "Kara deliğin boyutu olay ufkudur — kütleden hesaplanır" : "";
+  }
+
+  // odak kartı: kapat / daralt (tercih hatırlanır)
+  function pref(k, v) {
+    try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
+  }
+  $("fcClose").addEventListener("click", function () { setFocus(null); });
+  $("fcCollapse").addEventListener("click", function () {
+    var c = $("focusCard").classList.toggle("compact");
+    pref("gss.fcCompact", c ? "1" : "0");
   });
-  bindBodyEdit("fcSizeEdit", fmtLen, function (b, v) {
-    b.R = v;
-    if (b.R0) b.mesh.scale.setScalar(v / b.R0);
+  if (pref("gss.fcCompact") === "1") $("focusCard").classList.add("compact");
+  // sol panel başlığa tıklayınca daralır
+  $("ui").querySelector("h1").addEventListener("click", function () {
+    var c = $("ui").classList.toggle("collapsed");
+    pref("gss.uiCollapsed", c ? "1" : "0");
   });
+  if (pref("gss.uiCollapsed") === "1") $("ui").classList.add("collapsed");
 
   function syncBodyEditors(b) {
-    var editable = b && b !== sunBody;
-    $("fcEdit").style.display = editable ? "block" : "none";
-    if (!editable) return;
+    $("fcEdit").style.display = b ? "block" : "none";
+    if (!b) return;
     $("fcMassEdit").value = massToSlider(b.m);
-    $("fcMassEditV").textContent = fmtMass(b.m);
-    $("fcSpeedRow").style.display = b.isMoon ? "none" : "flex";
+    $("fcMassEditV").value = num4(mToEarth(b.m));
+    var hasVel = !!b.vel && !b.isMoon;
+    $("fcSpeedRow").style.display = hasVel ? "flex" : "none";
     var sp = b.vel ? b.vel.length() : 0;
     $("fcSpeedEdit").value = sp;
-    $("fcSpeedEditV").textContent = fmtSpeed(sp);
+    $("fcSpeedEditV").value = num4(vToKms(sp));
     $("fcSizeEdit").value = b.R;
-    $("fcSizeEditV").textContent = fmtLen(b.R);
+    $("fcSizeEditV").value = num4(fRToKm(b.R));
+    updateKindUI(b);
   }
   $("resetSim").addEventListener("click", function () { location.reload(); });
 
@@ -2390,7 +3201,7 @@
         name: "Uydu-" + (spawnCounter++),
         r: focusBody.R * 2.2 + Math.random() * focusBody.R * 2,
         R: 0.12 + Math.random() * 0.1,
-        m: 15, gm: 5,
+        m: 0.37, gm: 5, // Ay kütlesi; periyot Kepler'den (ebeveynin gerçek kütlesi)
         incDeg: Math.random() * 25,
         phase: Math.random() * 6.28,
         base: "#b8b0a0", spot: "#807868"
@@ -2470,22 +3281,42 @@
     applySwapDefaults();
     $("swapModal").classList.add("open");
   }
+  function swapMassStr(sim) { return num4(mToEarth(sim)) + " ⊕"; }
+  function swapSizeStr(sim) { return num4(rToKm(sim)) + " km"; }
   function applySwapDefaults() {
     var d = typeDefaults[$("swapType").value];
     if (!d) return;
     $("swapMass").value = massToSlider(d.m);
-    $("swapMassV").textContent = fmtMass(d.m);
+    $("swapMassV").value = swapMassStr(d.m);
     $("swapSize").value = d.R;
-    $("swapSizeV").textContent = fmtLen(d.R);
+    $("swapSizeV").value = swapSizeStr(d.R);
   }
   $("swapBody").addEventListener("click", openSwapModal);
   $("swapType").addEventListener("change", applySwapDefaults);
   $("swapMass").addEventListener("input", function () {
-    $("swapMassV").textContent = fmtMass(sliderToMass(parseFloat(this.value)));
+    if (document.activeElement !== $("swapMassV")) $("swapMassV").value = swapMassStr(sliderToMass(parseFloat(this.value)));
   });
   $("swapSize").addEventListener("input", function () {
-    $("swapSizeV").textContent = fmtLen(parseFloat(this.value));
+    if (document.activeElement !== $("swapSizeV")) $("swapSizeV").value = swapSizeStr(parseFloat(this.value));
   });
+  (function () {
+    var mb = $("swapMassV");
+    var cm = function () {
+      var n = boxNum(mb.value);
+      if (isFinite(n)) $("swapMass").value = massToSlider(earthToM(n));
+      mb.value = swapMassStr(sliderToMass(parseFloat($("swapMass").value)));
+    };
+    mb.addEventListener("keydown", function (e) { if (e.key === "Enter") { cm(); this.blur(); } });
+    mb.addEventListener("blur", cm);
+    var sb = $("swapSizeV");
+    var cs = function () {
+      var n = boxNum(sb.value);
+      if (isFinite(n)) $("swapSize").value = kmToR(n);
+      sb.value = swapSizeStr(parseFloat($("swapSize").value));
+    };
+    sb.addEventListener("keydown", function (e) { if (e.key === "Enter") { cs(); this.blur(); } });
+    sb.addEventListener("blur", cs);
+  })();
   $("swapCancel").addEventListener("click", function () {
     $("swapModal").classList.remove("open");
     swapTarget = null;
@@ -2511,14 +3342,8 @@
   });
   $("resetCam").addEventListener("click", function () {
     setFocus(null);
-    camera.position.set(3000, 1700, 3000);
+    camera.position.set(3350, 1700, 2600); // v18.1: tam köşegen değil → kafes çizgileri ekran ortasında üst üste binmez
     controls.target.set(0, 0, 0);
-  });
-  $("resetSats").addEventListener("click", function () {
-    satellites.slice().forEach(removeSatellite);
-    satDefs.forEach(createSatellite);
-    setEvent("🛰 Uydular başlangıç yörüngelerine döndü");
-    staticDirty = true;
   });
   $("help").querySelector("h2").addEventListener("click", function () {
     $("help").classList.toggle("open");
@@ -2558,6 +3383,7 @@
     if (infoTimer < 0.2) return;
     infoTimer = 0;
     $("iTime").textContent = fmtTime(simTime);
+    $("iDate").textContent = fmtDate(simTime);
     $("iMeteors").textContent = meteors.length;
     updateFocusCard();
   }
@@ -2577,18 +3403,20 @@
     else if (e.key === "m" || e.key === "M") spawnMeteor();
     else if (e.key === "l" || e.key === "L") spawnLightBeam();
     else if (e.key === "r" || e.key === "R") $("resetCam").click();
+    else if (e.key === "f" || e.key === "F") cycleFocus(e.shiftKey ? -1 : 1);
   });
 
   window.addEventListener("resize", function () {
     camera.aspect = viewW() / viewH();
     camera.updateProjectionMatrix();
     renderer.setSize(viewW(), viewH());
+    refreshLodK();
   });
 
   // ---------- Ana döngü ----------
   var simTime = 0;
   var lastReal = performance.now();
-  var dtEma = 0.016, frameNo = 0; // uyarlanabilir kalite için kare süresi ortalaması
+  var dtEma = 0.016, frameNo = 0, warmT = 0, slowT = 0; // uyarlanabilir kalite için kare süresi ortalaması
 
   function tick(forcedDt) {
     var now = performance.now();
@@ -2631,12 +3459,11 @@
 
       updateBelts(dt);
 
-      // ikiz saat: İYU'nun Dünya yüzeyine göre birikmiş öz-zaman farkı
-      for (var qi = 0; qi < satellites.length; qi++) {
-        if (satellites[qi].name === "İYU") {
-          tauDeltaIYU += (satClockRate(satellites[qi]) - earthSurfaceRate()) * dt;
-          break;
-        }
+      // ikiz saat (v18): odaktaki cismin Dünya yüzeyine göre birikmiş
+      // öz-zaman farkı. Eskiden yalnız İYU izleniyordu; yapay uydular
+      // kaldırılınca gösterge hep +0.00 s'de kalıyordu.
+      if (tauBody && tauBody === focusBody && tauBody.vel) {
+        tauDelta += (bodyClockRate(tauBody) - earthSurfaceRate()) * dt;
       }
 
       if (settings.showTrails) {
@@ -2677,6 +3504,7 @@
 
     var camToEarth = camera.position.distanceTo(earth.pos);
     bodies.forEach(function (b) {
+      applyLOD(b);
       if (b.trail) b.trail.line.visible = settings.showTrails;
       if (b.label) {
         var vis = settings.showLabels;
@@ -2701,7 +3529,18 @@
     updateInfo(rawDt);
     updateDilation(rawDt);
     controls.update();
-    renderer.render(scene, camera);
+    // uyarlanabilir çözünürlük (v18): yüksek DPI ekranda kare süresi
+    // 3 sn boyunca 33 ms'yi aşarsa piksel oranı 1×'e iner (tek seferlik)
+    if (!document.hidden) {
+      warmT += rawDt;
+      slowT = (warmT > 5 && dtEma > 0.033) ? slowT + rawDt : 0;
+      if (slowT > 3 && renderer.getPixelRatio() > 1) {
+        renderer.setPixelRatio(1);
+        setEvent("⚙ Akıcılık için çizim çözünürlüğü 1× piksel oranına düşürüldü");
+      }
+    }
+    // gizli/küçültülmüş pencerede çizim yok (fizik yedek zamanlayıcıyla sürer)
+    if (!contextLost && !document.hidden) renderer.render(scene, camera);
   }
 
   function animate() {
@@ -2721,6 +3560,7 @@
     belts: function () { return { asteroit: asteroidBelt.count, kuiper: kuiperBelt.count }; },
     getFocusList: function () { return focusList; },
     launchMeteor: launchMeteor, launchCME: launchCME, // test/hata ayıklama
+    sun: function () { return sunBody; }, editApply: editApply, // test: fizik düzenleme
     tick: tick // test: sabit dt ile elle adım at
   };
 
