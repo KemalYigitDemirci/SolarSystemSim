@@ -12,7 +12,7 @@ const ROOT = path.join(__dirname, "..");
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 const HTML = read("index.html");
 const THREE_SRC = read("lib/three.min.js");
-const MAIN_SRC = read("js/main.js");
+const MAIN_SRC = process.env.SIM_MAIN ? fs.readFileSync(process.env.SIM_MAIN, "utf8") : read("js/main.js");
 
 // ---------- Taklit DOM ----------
 function makeElement(tag, id) {
@@ -550,6 +550,162 @@ test("fizik: çok yüksek zaman hızında yörüngeler bozulmaz", () => {
     const r = p.pos.length();
     ok(r > lo && r < hi, n + " r=" + r.toFixed(0));
   });
+});
+
+// --- Uzay-zaman kafesi: beklenen değerler metriğin sayısal integralinden ---
+// w(r) = ∫(√g_rr − 1)dr; yıldız içinde sabit yoğunluklu iç Schwarzschild çözümü
+function properExcess(r, rs, a) {
+  const N = 4000, inner = Math.min(r, a);
+  let sum = 0;
+  for (let i = 0; i < N; i++) {
+    const q = (i + 0.5) / N * inner;
+    sum += (1 / Math.sqrt(1 - rs * q * q / (a * a * a)) - 1) * inner / N;
+  }
+  if (r > a) for (let i = 0; i < N; i++) { // logaritmik adım
+    const L = Math.log(r / a), q = a * Math.exp((i + 0.5) / N * L);
+    sum += (1 / Math.sqrt(1 - rs / q) - 1) * q * L / N;
+  }
+  return sum;
+}
+const setMassEx = (w, v) => {
+  w.$("massExV").value = String(v);
+  w.$("massExV").dispatchEvent({ type: "blur" });
+};
+// suns: Güneş kütlesi cinsinden (oluşturma paneli ayarına bağlı kalmasın)
+const addBody = (w, type, x, y, z, suns, R) => {
+  const b = w.sim.createDynamicBody(type, w.V(x, y, z), w.V(0, 0, 0));
+  b.m = suns * w.sim.sun().m;
+  b.R = R || 2 * 20000 * suns / 63 / 63;
+  return b;
+};
+
+test("kafes: Güneş çevresinde çizgi aralığı gerçek (öz) uzunluğu verir", () => {
+  const w = boot();
+  setMassEx(w, 1e-6); // yalnız Güneş
+  const L = w.sim.lattice(), rs = 2 * 20000 / (L.c * L.c), R = w.sim.sun().R;
+  let worst = 0, E = 0, n = 0;
+  for (let i = 0; i < L.pos.length; i += 3 * 7) {
+    const r = Math.hypot(L.pos[i], L.pos[i + 1], L.pos[i + 2]);
+    const X = Math.hypot(L.base[i], L.base[i + 1], L.base[i + 2]);
+    const ex = properExcess(r, rs, R);
+    if (!E) E = (X - r) / ex; // çizim abartması tek bir sayıdır, her yerde aynı
+    worst = Math.max(worst, Math.abs(X - r - E * ex)); n++;
+  }
+  ok(n > 1000 && E > 5, "ölçüm yok E=" + E);
+  ok(worst < 1.5, "en büyük hata " + worst.toFixed(1) + " birim");
+});
+
+test("kafes: birçok kütlede doğru, çizgiler asla kesişmez", () => {
+  const w = boot();
+  setMassEx(w, 1000);
+  addBody(w, "yildiz", 900, 200, -700, 0.6, 30);
+  addBody(w, "karadelik", -1200, 0, 1100, 3);
+  addBody(w, "karadelik", 389, 389, 60, 0.5); // tam bir kafes çizgisinin üstünde
+  for (let k = 0; k < 3; k++) w.sim.tick(3.2); // hızlı zaman: tahmin eskir
+  const L = w.sim.lattice(), P = L.pos, B = L.base;
+  ok(L.src.nStrong === 4, "yoğun kaynak sayısı " + L.src.nStrong + " / 4");
+  let crossed = 0, bad = 0;
+  for (let i = 0; i < P.length; i++) if (!isFinite(P[i])) bad++;
+  const pair = (i, j) => { // birebirlik: (x₁−x₂)·(X₁−X₂) > 0
+    let s = 0;
+    for (let k = 0; k < 3; k++) s += (P[i + k] - P[j + k]) * (B[i + k] - B[j + k]);
+    if (s < -1) crossed++;
+  };
+  for (let i = 0; i + 3 < P.length; i += 3) pair(i, i + 3);
+  for (let i = 0; i < P.length; i += 9) pair(i, (i * 7919) % (P.length / 3) * 3);
+  ok(bad === 0, bad + " geçersiz köşe");
+  ok(crossed === 0, crossed + " kesişme");
+});
+
+test("kafes: sıkışma cisimlerin tam üzerinde toplanır", () => {
+  // her kaynak için bağımsız toplam: X = x + ΣE·w·n̂ (merkeze tutturulmuş)
+  const w = boot();
+  const st = addBody(w, "yildiz", 900, 200, -700, 0.6, 30);
+  const L = w.sim.lattice(), S = L.src, src = [];
+  for (let i = 0; i < S.n; i++) src.push([S.x[i], S.y[i], S.z[i], S.rs[i], S.a[i], S.E[i]]);
+  ok(src.some((q) => q[0] === st.pos.x && q[1] === st.pos.y), "yıldız kaynak değil");
+  ok(src.some((q) => q[0] === w.planet("Jüpiter").pos.x), "Jüpiter kaynak değil");
+  const shift = (p) => {
+    const o = [0, 0, 0];
+    src.forEach((q) => {
+      const d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], r = Math.hypot(...d) || 1;
+      const f = q[5] * properExcess(r, q[3], q[4]) / r;
+      for (let k = 0; k < 3; k++) o[k] += f * d[k];
+    });
+    return o;
+  };
+  const o0 = shift([0, 0, 0]);
+  let worst = 0;
+  for (let i = 0; i < L.pos.length; i += 3 * 97) {
+    const p = [L.pos[i], L.pos[i + 1], L.pos[i + 2]], o = shift(p);
+    worst = Math.max(worst, Math.hypot(...[0, 1, 2].map((k) => p[k] + o[k] - o0[k] - L.base[i + k])));
+  }
+  ok(worst < 1.5, "en büyük hata " + worst.toFixed(1) + " birim");
+});
+
+test("kafes: Güneş aynı kütleli kara deliğe dönüşünce uzak uzay değişmez", () => {
+  const w = boot();
+  setMassEx(w, 1e-6);
+  const before = Float64Array.from(w.sim.lattice().pos);
+  const bh = addBody(w, "karadelik", 0, 0, 0, 1);
+  w.sim.sun().m = 0;
+  const L = w.sim.lattice();
+  let far = 0, inside = 0;
+  for (let i = 0; i < L.pos.length; i += 3) {
+    far = Math.max(far, Math.hypot(L.pos[i] - before[i], L.pos[i + 1] - before[i + 1], L.pos[i + 2] - before[i + 2]));
+    if (Math.hypot(L.pos[i] - bh.pos.x, L.pos[i + 1] - bh.pos.y, L.pos[i + 2] - bh.pos.z) < bh.R * 0.999) inside++;
+  }
+  ok(L.src.nStrong >= 1 && L.src.hole[0] > 0, "kara delik kaynak değil");
+  ok(inside === 0, inside + " köşe ufkun içinde");
+  ok(far < 25, "uzak kafes " + far.toFixed(0) + " birim oynadı");
+});
+
+test("kafes: çizgiler kara delik ufkuna girmez", () => {
+  const w = boot();
+  const bh = addBody(w, "karadelik", 389, 389, 60, 15, 150);
+  const L = w.sim.lattice();
+  let min = Infinity;
+  for (let i = 0; i < L.pos.length; i += 3)
+    min = Math.min(min, Math.hypot(L.pos[i] - bh.pos.x, L.pos[i + 1] - bh.pos.y, L.pos[i + 2] - bh.pos.z));
+  ok(min >= 149.9, "en yakın köşe " + min.toFixed(1) + " < ufuk 150");
+  ok(min < 260, "kafes ufka ulaşmıyor: " + min.toFixed(0));
+});
+
+test("kafes: kütleçekim dalgası enine, izsiz ve c hızındadır", () => {
+  const w = boot();
+  setMassEx(w, 1e-6);
+  const L0 = w.sim.lattice();
+  L0.addRipple({ x: 0, y: 0, z: 0 }, 6);
+  const T = 24;
+  for (let i = 0; i < T * 10; i++) w.sim.tick(0.1);
+  const L = w.sim.lattice();
+  let num = 0, den = 0, longi = 0, net = 0, amp = 0, n = 0;
+  for (let i = 0; i < L.pos.length; i += 3) {
+    const p = [0, 1, 2].map((k) => L.pos[i + k]), r = Math.hypot(...p);
+    const d = [0, 1, 2].map((k) => L.drawn[i + k] - p[k]), a = Math.hypot(...d);
+    if (a < 1e-3) continue;
+    num += r * a * a; den += a * a;
+    longi = Math.max(longi, Math.abs(d[0] * p[0] + d[1] * p[1] + d[2] * p[2]) / r);
+    amp = Math.max(amp, a);
+  }
+  ok(den > 0 && amp > 5, "dalga yok");
+  ok(longi < 0.01 * amp, "boyuna salınım " + longi.toFixed(2) + " / " + amp.toFixed(1));
+  // iz (∇·ξ) sıfır, gerilmenin kendisi değil: bir yönde uzar, dik yönde kısalır
+  let tr = 0, strain = 0;
+  for (let k = 0; k < 200; k++) {
+    const u = -1 + 2 * (k + 0.5) / 200, f = k * 2.39996, q = Math.sqrt(1 - u * u);
+    const r = L.c * T + (k % 9 - 4) * 40, c = [r * q * Math.cos(f), r * u, r * q * Math.sin(f)];
+    const D = [0, 1, 2].map((i) => {
+      const a = c.slice(), b = c.slice(); a[i] += 0.01; b[i] -= 0.01;
+      const A = L.wave(...a), B = L.wave(...b);
+      return A.map((v, j) => (v - B[j]) / 0.02);
+    });
+    tr = Math.max(tr, Math.abs(D[0][0] + D[1][1] + D[2][2]));
+    strain = Math.max(strain, ...D.flat().map(Math.abs));
+  }
+  ok(strain > 1e-3 && tr < 1e-4 * strain, "iz " + tr + " / gerilme " + strain);
+  const front = num / den;
+  ok(Math.abs(front - L.c * T) < 0.12 * L.c * T, "cephe r=" + front.toFixed(0) + ", c·t=" + (L.c * T).toFixed(0));
 });
 
 // ---------- Koşucu ----------

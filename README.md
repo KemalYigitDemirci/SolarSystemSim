@@ -59,18 +59,22 @@ kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
   çarpışmalar momentumu korur; manyetosferler, güneş fırtınaları (CME).
 
 ### Uzay-zaman görselleştirmesi
-- **3B uzay-zaman kafesi:** sistemi saran tel kafes kütlelere doğru büzülür;
-  büzülme d' = d²/(κ+d), κ = 2GM/c² (kütleyle orantılı; güçlü kütleler ard
-  arda uygulandığı için çizgiler asla kesişmez, çok büyük κ görsel olarak
-  yumuşak sınırlanır). Parlaklık potansiyel derinliğini (zamanın yavaşlamasını) gösterir.
-  "Gezegen kuyusu abartması" kaydırıcısı: 1× = gerçek oran.
-- **Kütleçekim dalgaları (temsilî):** yakın geçiş ve çarpmalarda ışık hızında
-  yayılan enine gerilme (δy = ½·h·y, genlik 1/r).
+- **3B uzay-zaman kafesi:** Schwarzschild metriğinin uzay kısmından
+  (dℓ² = dr²/(1 − r_s/r) + r²dΩ²) hesaplanır. Çizgiler arasındaki adımlar eşit
+  *gerçek* uzunluktadır; kütleye yakın aynı aralığa daha çok cetvel sığdığı
+  için sıklaşırlar. Her köşe X = x + ΣE·(ℓ(r) − r)·n̂ denkleminden Newton
+  yöntemiyle çözülür; dönüşüm her kütle dağılımında birebirdir, çizgiler
+  kesişmez. Güneş'in çevresinde üç kat ince bir iç kafes vardır.
+- **Parlaklık** zaman kısmını (|Φ|/c²) gösterir: parlak yerde saat yavaştır.
+- **Abartma:** sapma, yasanın biçimi korunarak 25× büyütülür ("Bükülme
+  şiddeti" 1×); gezegenlerde ayrıca "Gezegen kuyusu abartması" (1× = gerçek oran).
+- **Kütleçekim dalgaları (temsilî):** c hızında yayılan küresel cephe; gerilme
+  enine, izsiz (hacim korunur), dört kutuplu ve 1/r ile azalır.
 
 ### Genel Görelilik gösterileri
 - **Kara delikler:** olay ufku kütleden (r = 2GM/c²) hesaplanır; gölge
   (2.6 r), foton halkası ve yığılma diski çizilir; uzay-zaman kafesi ufkun
-  içine girmez, ufuk yüzeyine yığılır.
+  yüzeyinde biter.
 - **Merkür'ün enberi devinimi:** Eliptik yörünge + GR 1PN düzeltmesi
   (a = −GM/r²·(1 + 3L²/c²r²)); enberi her turda kayar, pembe iz rozet deseni
   çizer, kayma canlı ölçülür (~+7.9°/tur, abartılı; kesin Schwarzschild değeriyle uyuşur). Newton'un açıklayamadığı
@@ -117,6 +121,9 @@ kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
 - Çarpışmalarda kütle ve momentum taşınır; Güneş'e düşen kütle Güneş'e katılır,
   çarpışan kara delikler birleşir (kütlenin en çok ~%5'i dalga olarak ışınır).
 - Zaman hızı en çok 10 yıl/sn'dir; üstünde yörüngeler doğru çözülemez.
+- Kafes tek kütlede metriğin kesin çözümüdür; çok kütlede katkılar doğrusal
+  toplanır (cisimler r_s'ye göre uzaksa doğru, iç içe yakın kara deliklerde
+  yaklaşık). Çok büyük kütlelerde büyütme yumuşak biçimde sınırlanır.
 - Bilinen basitleştirmeler: 1PN düzeltmesi yalnız Merkür'e uygulanır; bir ay
   yıldıza çevrilse bile kendi gezegenini sarsmaz; çarpışma yarıçapları
   büyütülmüş görsel yarıçaplardır.

@@ -1005,7 +1005,7 @@
     setBHRadius(big);
     big.mesh.position.copy(big.pos);
     addFlash(big.pos, 20);
-    [6, 4.5, 3].forEach(function (amp, i) { addRipple(big.pos.x, big.pos.z, amp, i * 1.5); });
+    [6, 4.5, 3].forEach(function (amp, i) { addRipple(big.pos, amp, i * 1.5); });
     moons.forEach(function (mn) { if (mn.parent === small) mn.parent = big; });
     var wasFocused = focusBody === small;
     removeBody(small);
@@ -1017,7 +1017,7 @@
   // Güneş'e dalan kara delik onu yutar (momentum korunur)
   function swallowSun(bh) {
     addFlash(ORIGIN, 160);
-    [6, 4.5, 3].forEach(function (amp, i) { addRipple(0, 0, amp, i * 1.5); });
+    [6, 4.5, 3].forEach(function (amp, i) { addRipple(ORIGIN, amp, i * 1.5); });
     absorbInto(bh, M_SUN, ORIGIN);
     removeSun();
     setEvent("⚫ " + bh.name + " GÜNEŞ'İ YUTTU — gezegenler artık kara deliğin çevresinde");
@@ -1047,7 +1047,7 @@
           var bh = A.isBH ? A : B, prey = A.isBH ? B : A;
           absorbInto(bh, prey.m, prey.vel);
           addFlash(prey.pos, 9);
-          addRipple(prey.pos.x, prey.pos.z, 2.5);
+          addRipple(prey.pos, 2.5);
           moons.filter(function (mn) { return mn.parent === prey; }).forEach(orphanMoon);
           removeBody(prey);
           setEvent("⚫ " + prey.name + " kara delik tarafından YUTULDU — olay ufku büyüdü (m=" + bh.m.toFixed(0) + ")");
@@ -1626,34 +1626,45 @@
   // Kütleçekim dalgaları da kafes üzerinde dikey salınım olarak yayılır.
   // Okunabilirlik: daha seyrek çizgi + düşük saydamlık; düz uzay neredeyse
   // görünmez, yalnız BÜKÜLEN bölgeler parlar (aşağıdaki renk rampası).
-  var CAGE_N = 9, CAGE_SEG = 40, CAGE_HALF = 3500; // v18.1: tek N → hiçbir çizgi Güneş merkezinden geçmez; // çizgi boyunca 175 birimde bir köşe
-  // OPTİMİZASYON (v18): köşeler artık TEKİL (indeksli geometri). Eskiden her
-  // segment iki uç köşesini ayrı ayrı taşıyordu → iç köşeler iki kez
-  // hesaplanıyordu (29 040 → 14 883 köşe, kare başına ~%50 daha az iş).
+  var CAGE_N = 9, CAGE_SEG = 40, CAGE_HALF = 3500; // v18.1: tek N → hiçbir çizgi Güneş merkezinden geçmez
+  // v23: dış kafesin gözü 778 birim — en yakın çizgi Güneş'ten 550 birim
+  // uzaktaydı, bükülmenin güçlü olduğu yer boştu. Ortadaki 3×3×3 göz, üçte
+  // bir aralıklı ikinci bir kafesle doldurulur (kenarına doğru solar).
+  var CAGE_IN_HALF = CAGE_HALF / 3, CAGE_IN_SEG = 28;
+  // OPTİMİZASYON (v18): köşeler TEKİL (indeksli geometri).
   var warpCage = (function () {
     var pts = [], idx = [];
-    function line(fn) {
-      var first = pts.length;
-      for (var s = 0; s <= CAGE_SEG; s++) {
-        pts.push(fn(s / CAGE_SEG * 2 - 1));
-        if (s > 0) idx.push(first + s - 1, first + s);
+    function cube(half, seg, inner) {
+      function line(fn) {
+        var first = pts.length;
+        for (var s = 0; s <= seg; s++) {
+          var p = fn(s / seg * 2 - 1);
+          var m = Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
+          p[3] = inner ? Math.min(1, (1 - m) * 2.5) : 1; // parlaklık payı
+          p[0] *= half; p[1] *= half; p[2] *= half;
+          pts.push(p);
+          if (s > 0) idx.push(first + s - 1, first + s);
+        }
+      }
+      for (var a = 0; a <= CAGE_N; a++) {
+        for (var b = 0; b <= CAGE_N; b++) {
+          // sınır yüzü ve dış kafesle çakışan çizgiler yinelenmez
+          if (inner && (a % CAGE_N === 0 || b % CAGE_N === 0 || (a % 3 === 0 && b % 3 === 0))) continue;
+          (function (u, v) {
+            line(function (t) { return [t, u, v]; });
+            line(function (t) { return [u, t, v]; });
+            line(function (t) { return [u, v, t]; });
+          })(a / CAGE_N * 2 - 1, b / CAGE_N * 2 - 1);
+        }
       }
     }
-    for (var a = 0; a <= CAGE_N; a++) {
-      for (var b = 0; b <= CAGE_N; b++) {
-        (function (u, v) {
-          line(function (t) { return [t, u, v]; });
-          line(function (t) { return [u, t, v]; });
-          line(function (t) { return [u, v, t]; });
-        })(a / CAGE_N * 2 - 1, b / CAGE_N * 2 - 1);
-      }
-    }
+    cube(CAGE_HALF, CAGE_SEG, false);
+    cube(CAGE_IN_HALF, CAGE_IN_SEG, true);
     var n = pts.length;
-    var base = new Float32Array(n * 3);
+    var base = new Float32Array(n * 3), fade = new Float32Array(n);
     for (var i = 0; i < n; i++) {
-      base[i * 3] = pts[i][0] * CAGE_HALF;
-      base[i * 3 + 1] = pts[i][1] * CAGE_HALF;
-      base[i * 3 + 2] = pts[i][2] * CAGE_HALF;
+      base[i * 3] = pts[i][0]; base[i * 3 + 1] = pts[i][1]; base[i * 3 + 2] = pts[i][2];
+      fade[i] = pts[i][3];
     }
     var geo = new THREE.BufferGeometry();
     var posAttr = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
@@ -1670,97 +1681,181 @@
     }));
     lines.frustumCulled = false;
     scene.add(lines);
-    return { base: base, geo: geo, lines: lines, count: n, cols: colsL };
+    return { base: base, geo: geo, lines: lines, count: n, cols: colsL, fade: fade };
   })();
 
-  // UZAY BÜKÜLMESİ (v17). Eski sürümde köşeler PULL·m/d² kadar kaydırılıp
-  // 1000 birimde kırpılıyordu: Güneş'e 350-700 birim uzaktaki köşeler
-  // Güneş'in İÇİNDEN geçip karşı tarafa düşüyor, kafes kendi üstüne
-  // katlanıyordu; kuyu derinlikleri de kütleden bağımsız sabitlerdi.
-  // Yeni yasa (her kaynak için, radyal):
-  //     d' = d − u(d),   u(d) = κ·d / (κ + d),   κ = 2GM·abartma / c_g²
-  // • Kesirli büzülme u/d = κ/(κ+d) ≈ 2GM/(r·c²) — zayıf alanda Schwarzschild
-  //   metriğinin sapmasıyla (2Φ/c²) aynı biçim: derinlik KÜTLEYLE doğru orantılı,
-  //   uzaklıkla 1/r azalır.
-  // • d' = d²/(κ+d) daima artan ve pozitiftir → çizgiler asla kesişmez,
-  //   hiçbir köşe kütlenin öbür yanına geçmez (uzay-zaman düzgün bir yüzey).
-  // • Parlaklık Σ κ/(κ+d) ∝ |Φ|, yani zamanın yavaşlama miktarıdır.
-  // c_g: görsel ışık hızı ("Bükülme şiddeti" ile ölçeklenir). Gezegen ve
-  // aylar gerçek kütle oranında Güneş'in ~1/1000'i ve altındadır; görünür
-  // olsunlar diye "Gezegen kuyusu abartması" ile büyütülür (1× = gerçek).
-  var CAGE_KAPPA_SUN = 300;   // bükülme 1× iken Güneş'in κ'sı (birim)
-  var CAGE_MIN_KAPPA = 0.4;   // bunun altındaki kaynaklar görünmez: atlanır
-  var CAGE_KAPPA_MAX = 1200;  // görsel üst sınır (kafes yarı-boyu 3500)
+  // UZAY GEOMETRİSİ (v23) — kafes artık uydurma bir büzülme yasasıyla değil,
+  // Schwarzschild metriğinin uzay kısmıyla çizilir:
+  //     dℓ² = dr²/(1 − r_s/r) + r²dΩ²,   r_s = 2GM/c²
+  // Eğri 3B uzay düz ekrana birebir sığmaz. Kafes, cisimden dışa doğru EŞİT
+  // GERÇEK UZUNLUKTA (cetvelle ölçülen ℓ) adımlarla örülür, her düğüm r
+  // koordinatına çizilir. Kütleye yakın aynı r aralığına daha çok cetvel
+  // sığar → çizgiler sıklaşır: radyal sıkışma dr/dℓ = √(1 − r_s/r).
+  // Bir noktanın kafes adresi (düz uzaydaki yeri) X, çizildiği yer x ise
+  //     X = x + Σᵢ Eᵢ·wᵢ(|x − pᵢ|)·n̂ᵢ,     w(r) = ℓ(r) − r
+  // • Tek kütlede E = 1 iken kesin; çok kütlede doğrusal toplam (r_s ≪ aralık).
+  // • w artan ve ≥ 0 olduğundan sağ taraf dışbükey bir işlevin gradyanıdır:
+  //   dönüşüm her kütle dağılımında BİREBİRDİR, çizgiler asla kesişmez;
+  //   sıkışma da her zaman cismin tam üzerinde toplanır.
+  // x, her köşede Newton yöntemiyle çözülür (önceki kareden başlayarak).
+  // E: çizimdeki abartma — kabartma haritalardaki dikey abartma gibi, yasanın
+  // biçimini değiştirmez. r_s, ışığın ve saatlerin kullandığı r_s'nin aynısıdır.
+  var CAGE_E = 25;            // bükülme 1× iken sapmanın büyütülmesi
+  var CAGE_ERS_MAX = 600;     // E·r_s'nin yumuşak üst sınırı (kafes yarı-boyu 3500)
+  var CAGE_MIN_ERS = 0.4;     // bunun altındaki kaynaklar görünmez: atlanır
   var CL_DR = COL_LAT_HOT.r - COL_LAT_DIM.r, CL_DG = COL_LAT_HOT.g - COL_LAT_DIM.g,
       CL_DB = COL_LAT_HOT.b - COL_LAT_DIM.b;
-  function updateWarpCage(src) {
+
+  // Kapalı biçim, L = √(1 − r_s/r) ile:
+  //     ∫dr/√(1 − r_s/r) = r·L + ½·r_s·ln[(1+L)²·r/r_s]      (ufuktan itibaren)
+  // Yıldız içinde sabit yoğunluklu iç çözüm: ∫dr/√(1 − q²r²) = asin(qr)/q,
+  // q² = r_s/a³. Kara delikte (a = r_s) ölçüm ufuktan başlar.
+  function schwExt(r, rs) {
+    var L = Math.sqrt(1 - rs / r);
+    return r * L + 0.5 * rs * Math.log((1 + L) * (1 + L) * r / rs);
+  }
+  // yüzeyde w'yi sürekli kılan sabit: w(r) = schwExt(r) − r + excessConst
+  function excessConst(rs, a) {
+    var q = Math.sqrt(rs / a) / a;
+    return Math.asin(a * q) / q - schwExt(a, rs);
+  }
+
+  // X(x) − x toplamı: _sx,_sy,_sz; Jacobi (bakışımlı): _jxx…; potansiyel: _phi
+  var _sx, _sy, _sz, _jxx, _jyy, _jzz, _jxy, _jxz, _jyz, _phi;
+  function warpSum(S, x, y, z) {
+    var sx = 0, sy = 0, sz = 0, xx = 1, yy = 1, zz = 1, xy = 0, xz = 0, yz = 0, phi = 0;
+    var n = S.n, ns = S.nStrong, PX = S.x, PY = S.y, PZ = S.z, A = S.a, EE = S.E, RS = S.rs;
+    for (var i = 0; i < n; i++) {
+      var dx = x - PX[i], dy = y - PY[i], dz = z - PZ[i];
+      var r2 = dx * dx + dy * dy + dz * dz;
+      if (r2 < 1e-12) continue;
+      var r = Math.sqrt(r2), a = A[i], E = EE[i], rs = RS[i], w, dw, L;
+      if (i >= ns) {
+        // zayıf alan (r_s ≪ a): aynı integralin birinci mertebesi
+        rs *= E;
+        if (r < a) { L = r / a; w = rs * L * L * L / 6; dw = 0.5 * rs * L * L / a; }
+        else { w = rs * (0.25 * Math.log(r2 / (a * a)) + 1 / 6); dw = 0.5 * rs / r; }
+        phi += 0.5 * rs / (r > a ? r : a);
+      } else {
+        if (r < a) {
+          L = Math.sqrt(rs / a) / a;
+          w = E * (Math.asin(r * L) / L - r); dw = E * (1 / Math.sqrt(1 - r2 * L * L) - 1);
+        } else {
+          L = Math.sqrt(1 - rs / r);
+          w = E * (r * (L - 1) + 0.5 * rs * Math.log((1 + L) * (1 + L) * r / rs) + S.C[i]);
+          dw = E * (1 / L - 1);
+        }
+        var rh = S.hole[i];
+        if (rh > 0) { // ufkun kendisi abartısız ve kesin
+          if (r <= rh) dw += 1e6;
+          else {
+            L = Math.sqrt(1 - rh / r);
+            w += S.hE[i] * (r * (L - 1) + rh + 0.5 * rh * Math.log((1 + L) * (1 + L) * r / rh));
+            dw += S.hE[i] * (1 / L - 1);
+          }
+        }
+        phi += 0.5 * (E + S.hE[i]) * rs / (r > S.R[i] ? r : S.R[i]);
+      }
+      var t = w / r, k = (dw - t) / r2, kx = k * dx, ky = k * dy;
+      sx += t * dx; sy += t * dy; sz += t * dz;
+      xx += t + kx * dx; yy += t + ky * dy; zz += t + k * dz * dz;
+      xy += kx * dy; xz += kx * dz; yz += ky * dz;
+    }
+    _sx = sx; _sy = sy; _sz = sz; _phi = phi;
+    _jxx = xx; _jyy = yy; _jzz = zz; _jxy = xy; _jxz = xz; _jyz = yz;
+  }
+
+  // KÜTLEÇEKİM DALGASI: küresel cephe c hızıyla yayılır, gerilme h ∝ 1/r.
+  // Serbest düğümler yayılma yönüne DİK salınır ve gerilme izsizdir: bir yönde
+  // uzayan uzay dik yönde aynı oranda kısalır, hacim korunur. Desen dört
+  // kutupludur (kütleçekiminde tek ve çift kutup ışıması yoktur):
+  //     ξ = ½·h·r · n̂ × (Q·n̂),   Q: yatay düzlemde dönen (+,−) gerilme
+  // Bu alan için n̂·ξ = 0 ve ∇·ξ = 0 her noktada kesindir. (Temsilî: genlik
+  // ve dalga boyu gerçek ölçekte değildir.)
+  var _wx = 0, _wy = 0, _wz = 0, _wh = 0;
+  function waveShift(rp, x, y, z) {
+    _wx = _wy = _wz = _wh = 0;
+    var age = simTime - rp.t0;
+    if (age < 0) return false;
+    var ux = x - rp.x, uy = y - rp.y, uz = z - rp.z;
+    var d = Math.sqrt(ux * ux + uy * uy + uz * uz), front = d - RIPPLE_SPEED * age;
+    if (d < 1 || front > RIPPLE_SIGMA * 3 || front < -RIPPLE_SIGMA * 3) return false;
+    ux /= d; uy /= d; uz /= d;
+    var A = 0.5 * RIPPLE_H * rp.amp * Math.exp(-front * front / (2 * RIPPLE_SIGMA * RIPPLE_SIGMA));
+    A *= Math.min(1, d / RIPPLE_LAMBDA); // yakın bölgede ışıma henüz oluşmamıştır
+    var ph = 2 * Math.PI * front / RIPPLE_LAMBDA, cc = Math.cos(ph), ss = Math.sin(ph);
+    var qx = ux * cc + uz * ss, qz = ux * ss - uz * cc;
+    _wx = A * uy * qz; _wy = A * (uz * qx - ux * qz); _wz = -A * uy * qx;
+    _wh = 4 * A / Math.max(d, RIPPLE_LAMBDA);
+    return true;
+  }
+
+  var CAGE_TOL = 0.3; // birim: ekranda görünmez
+  var cagePos = new Float64Array(warpCage.base); // dalgasız çözüm (sonraki karenin tahmini)
+  // half: köşelerin yarısı bu karede, öbür yarısı sonrakinde çözülür (cisimler
+  // bir karede bir birimden az ilerler; fark görünmez, maliyet yarıya iner)
+  var _cagePhase = 0;
+  function updateWarpCage(src, half) {
     var arr = warpCage.geo.attributes.position.array;
-    var cols = warpCage.cols, base = warpCage.base;
-    var nR = ripples.length, nS = src.n, nStrong = src.nStrong;
-    var sx = src.x, sy = src.y, sz = src.z, sk = src.k, sh2 = src.h2;
-    var sig3 = RIPPLE_SIGMA * 3, inv2s2 = 1 / (2 * RIPPLE_SIGMA * RIPPLE_SIGMA);
-    for (var i = 0, i3 = 0; i < warpCage.count; i++, i3 += 3) {
-      var wx = base[i3], wy = base[i3 + 1], wz = base[i3 + 2];
-      // v18.1: GÜÇLÜ kaynakların (Güneş, yıldız, kara delik) dönüşümleri
-      // toplanmak yerine ARD ARDA uygulanır. Her biri tek başına birebir
-      // (monoton radyal) olduğundan bileşkeleri de birebirdir → birden çok
-      // güçlü kütlede çizgiler katlanmaz/kesişmez. Zayıf kaynaklar (gezegen,
-      // meteor) eskisi gibi toplanır: katlanma üretemezler ve toplam, seri
-      // bileşkeden ~2× hızlıdır (bağımsız işlemler ardışık düzende çalışır).
-      var px = wx, py = wy, pz = wz, phi = 0, s = 0, d, q;
-      for (; s < nStrong; s++) {
-        var cx = px - sx[s], cy = py - sy[s], cz = pz - sz[s];
-        d = Math.sqrt(cx * cx + cy * cy + cz * cz);
-        if (d < 1e-6) continue;
-        q = sk[s] / (sk[s] + d);      // kesirli büzülme u/d; d'/d = 1 − q
-        if (sh2[s] > 0) {
-          // v18.2 kara delik: uzay ufkun İÇİNE çizilmez. d' = √(g² + r_h²),
-          // g = d²/(κ+d): monoton, d'(0) = r_h → çizgiler ufuk küresinin
-          // yüzeyine yığılır, içi boş (siyah) kalır; uzakta etkisi kaybolur.
-          var gg = d * (1 - q), sc = Math.sqrt(gg * gg + sh2[s]) / d;
-          px = sx[s] + cx * sc; py = sy[s] + cy * sc; pz = sz[s] + cz * sc;
-          phi += q;
-          continue;
+    var cols = warpCage.cols, base = warpCage.base, nR = ripples.length;
+    // kafes sahnenin merkezine tutturulur: X(0) = 0 (yalnız ötelemedir)
+    warpSum(src, 0, 0, 0);
+    var ax = _sx, ay = _sy, az = _sz;
+    var step = half ? 2 : 1;
+    _cagePhase ^= 1;
+    for (var i = half ? _cagePhase : 0; i < warpCage.count; i += step) {
+      var i3 = i * 3;
+      var X = base[i3] + ax, Y = base[i3 + 1] + ay, Z = base[i3 + 2] + az;
+      var x = cagePos[i3], y = cagePos[i3 + 1], z = cagePos[i3 + 2];
+      warpSum(src, x, y, z);
+      var gx = X - x - _sx, gy = Y - y - _sy, gz = Z - z - _sz;
+      var g2 = gx * gx + gy * gy + gz * gz;
+      for (var it = 0; it < 40 && g2 > CAGE_TOL * CAGE_TOL; it++) {
+        // J·δ = g  (J ≥ I, bakışımlı → daima çözülür)
+        var c0 = _jyy * _jzz - _jyz * _jyz, c1 = _jxz * _jyz - _jxy * _jzz, c2 = _jxy * _jyz - _jxz * _jyy;
+        var inv = 1 / (_jxx * c0 + _jxy * c1 + _jxz * c2);
+        var ex = inv * (c0 * gx + c1 * gy + c2 * gz);
+        var ey = inv * (c1 * gx + (_jxx * _jzz - _jxz * _jxz) * gy + (_jxy * _jxz - _jxx * _jyz) * gz);
+        var ez = inv * (c2 * gx + (_jxy * _jxz - _jxx * _jyz) * gy + (_jxx * _jyy - _jxy * _jxy) * gz);
+        if (g2 < 9) { x += ex; y += ey; z += ez; break; } // karesel yakınsama: tek adım yeter
+        for (var f = 1, cut = 0; ; f *= 0.5, cut++) {
+          var nx = x + f * ex, ny = y + f * ey, nz = z + f * ez;
+          warpSum(src, nx, ny, nz);
+          var hx = X - nx - _sx, hy = Y - ny - _sy, hz = Z - nz - _sz;
+          var h2 = hx * hx + hy * hy + hz * hz;
+          if (h2 < g2 || cut > 7) break;
         }
-        px -= cx * q; py -= cy * q; pz -= cz * q;
-        phi += q;
+        x = nx; y = ny; z = nz; gx = hx; gy = hy; gz = hz;
+        if (cut > 7) break; // ufkun içindeki adres: aşağıda yüzeye konur
+        g2 = h2;
       }
-      var ox = px - wx, oy = py - wy, oz = pz - wz;
-      for (; s < nS; s++) {
-        var dx = sx[s] - px, dy = sy[s] - py, dz = sz[s] - pz;
-        d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (d < 1e-6) continue;
-        q = sk[s] / (sk[s] + d);
-        ox += dx * q; oy += dy * q; oz += dz * q; // u·d̂ = q·(dx,dy,dz)
-        phi += q;
-      }
-      // kütleçekim dalgaları: ENİNE gerilme (+ kutuplanması). Dalga yatay
-      // yayılır; önünden geçtiği bölgeyi dikey eksende h/2 oranında gerer /
-      // sıkıştırır (yerdeğiştirme konumla orantılı: δy = ½·h·y). Genlik
-      // kaynaktan uzaklıkla 1/r azalır (enerji korunumu), sönüm yok.
-      var h = 0;
-      for (var r = 0; r < nR; r++) {
-        var rp = ripples[r];
-        var age = simTime - rp.t0;
-        if (age < 0) continue;
-        var dxx = wx - rp.x, dzz = wz - rp.z;
-        var dRad = Math.sqrt(dxx * dxx + dzz * dzz);
-        var front = dRad - RIPPLE_SPEED * age;
-        if (front < sig3 && front > -sig3) {
-          h += rp.amp * RIPPLE_H / Math.max(dRad, 120) * Math.sin(front * 0.09) *
-               Math.exp(-(front * front) * inv2s2);
+      // ufkun içi kafese ait değildir: çizgi ufuk yüzeyinde biter
+      for (var s = 0; s < src.nStrong; s++) {
+        var rh = src.hole[s];
+        if (!(rh > 0)) continue;
+        var bx = x - src.x[s], by = y - src.y[s], bz = z - src.z[s];
+        var br = Math.sqrt(bx * bx + by * by + bz * bz);
+        if (br < rh) {
+          if (br < 1e-6) { by = br = 1; }
+          x = src.x[s] + bx * rh / br; y = src.y[s] + by * rh / br; z = src.z[s] + bz * rh / br;
         }
       }
-      arr[i3] = wx + ox;
-      arr[i3 + 1] = wy + oy + 0.5 * h * wy;
-      arr[i3 + 2] = wz + oz;
-      // parlaklık: potansiyel derinliği (zaman genişlemesi) + dalga gerilmesi
-      // düz uzay (derinliği ~%6'nın altında) soluk kalır, yalnız bükülen bölgeler parlar
-      var e = (phi > 0.06 ? (phi - 0.06) * 3 : 0) + (h < 0 ? -h : h) * 12;
-      var tl = e <= 0 ? 0.05 : 0.05 + 0.95 * (e >= 1 ? 1 : Math.pow(e, 0.8));
-      cols[i3] = COL_LAT_DIM.r + CL_DR * tl;
-      cols[i3 + 1] = COL_LAT_DIM.g + CL_DG * tl;
-      cols[i3 + 2] = COL_LAT_DIM.b + CL_DB * tl;
+      cagePos[i3] = x; cagePos[i3 + 1] = y; cagePos[i3 + 2] = z;
+      var glow = _phi;
+
+      var wx = 0, wy = 0, wz = 0;
+      for (var j = 0; j < nR; j++) {
+        if (!waveShift(ripples[j], x, y, z)) continue;
+        wx += _wx; wy += _wy; wz += _wz; glow += _wh;
+      }
+      x += wx; y += wy; z += wz;
+      arr[i3] = x; arr[i3 + 1] = y; arr[i3 + 2] = z;
+      // parlaklık = |Φ|/c² (aynı abartmayla): o noktada saatin yavaşlaması
+      var e = 2 * glow, tl = 0.02 + 0.6 * (e >= 1 ? 1 : e * Math.sqrt(e));
+      var fd = warpCage.fade[i];
+      cols[i3] = (COL_LAT_DIM.r + CL_DR * tl) * fd;
+      cols[i3 + 1] = (COL_LAT_DIM.g + CL_DG * tl) * fd;
+      cols[i3 + 2] = (COL_LAT_DIM.b + CL_DB * tl) * fd;
     }
     warpCage.geo.attributes.position.needsUpdate = true;
     warpCage.geo.attributes.color.needsUpdate = true;
@@ -1770,16 +1865,18 @@
   // ---------- Kütleçekim dalgası halkaları ----------
   var ripples = [];
   // kütleçekim dalgaları ışık hızında yayılır (C_LIGHT)
-  var RIPPLE_SPEED = C_LIGHT, RIPPLE_SIGMA = 50, RIPPLE_H = 0.9; // h ≈ RIPPLE_H·amp/r
+  // dalga boyu, kafesin köşe aralığının (175) en az iki katı olmalı: eskiden 70
+  // birimdi ve kafes dalgayı değil, örnekleme gürültüsünü gösteriyordu
+  var RIPPLE_SPEED = C_LIGHT, RIPPLE_LAMBDA = 450, RIPPLE_SIGMA = 220, RIPPLE_H = 3; // h = RIPPLE_H·amp/r
 
-  function addRipple(x, z, amp, delay) {
-    ripples.push({ x: x, z: z, t0: simTime + (delay || 0), amp: amp * 6 }); // 10× ölçek genliği
+  function addRipple(p, amp, delay) {
+    ripples.push({ x: p.x, y: p.y, z: p.z, t0: simTime + (delay || 0), amp: amp * 6 }); // 10× ölçek genliği
     if (ripples.length > 12) ripples.shift();
   }
 
   function pruneRipples() {
     for (var i = ripples.length - 1; i >= 0; i--) {
-      if (simTime - ripples[i].t0 > 45) ripples.splice(i, 1);
+      if (simTime - ripples[i].t0 > 120) ripples.splice(i, 1);
     }
   }
 
@@ -2185,9 +2282,9 @@
     var E = 0.5 * mu * v * v + (intoSun
       ? G * M_SUN * p.m * Math.max(0, 1 / physR(sunBody) - 1 / Math.max(p.pos.length(), 1)) : 0);
     addFlash(p.pos, intoSun ? 26 : 14);
-    addRipple(p.pos.x, p.pos.z, 2.2);
-    ripples.push({ x: p.pos.x, z: p.pos.z, t0: simTime + 0.25, amp: 1.5 });
-    ripples.push({ x: p.pos.x, z: p.pos.z, t0: simTime + 0.5, amp: 1.0 });
+    addRipple(p.pos, 2.2);
+    ripples.push({ x: p.pos.x, y: p.pos.y, z: p.pos.z, t0: simTime + 0.25, amp: 1.5 });
+    ripples.push({ x: p.pos.x, y: p.pos.y, z: p.pos.z, t0: simTime + 0.5, amp: 1.0 });
     spawnDebris(p.pos, p.vel, 70, 12 + p.R * 5, 4.5);
     if (intoSun) flare = 1;
     var freed = moons.filter(function (mn) { return mn.parent === p; });
@@ -2737,7 +2834,7 @@
       var rSun = m.pos.length();
       if (contact && contact.kind === "sun") {
         addFlash(m.pos, 10 + m.mass / 10);
-        addRipple(m.pos.x, m.pos.z, 1.5 + m.mass / 40);
+        addRipple(m.pos, 1.5 + m.mass / 40);
         flare = Math.min(1, flare + 0.3); // küçük güneş parlaması
         absorbIntoSun(m.mass, m.vel);
         setEvent("☀ Meteor Güneş'e düştü — parlama tetiklendi!");
@@ -2765,7 +2862,7 @@
         absorbInto(hit, m.mass * 0.5, m.vel);
         hit.heat = 1;
         addFlash(m.pos, 4 + m.mass / 15);
-        addRipple(m.pos.x, m.pos.z, 1 + m.mass / 60);
+        addRipple(m.pos, 1 + m.mass / 60);
         spawnDebris(m.pos, hit.vel, 14, 18, 6);
         setEvent("💥 Meteor " + hit.dat + " çarptı! Kütle +" + fmtMass(m.mass * 0.5) +
           ", yüzey közlendi, yörünge tepme aldı");
@@ -2775,7 +2872,7 @@
       if (contact && contact.kind === "moon") {
         var hitMoon = contact.body;
         addFlash(m.pos, 2.5);
-        addRipple(m.pos.x, m.pos.z, 0.6);
+        addRipple(m.pos, 0.6);
         spawnDebris(m.pos, hitMoon.vel, 10, 5, 2);
         setEvent("💥 Meteor " + hitMoon.name + " uydusuna çarptı!");
         removeMeteor(i);
@@ -2796,7 +2893,7 @@
         if (near.d < m.prevNearD) {
           m.wasClosing = true;
         } else if (m.wasClosing && m.prevNearD < near.body.R * 5 + 50) {
-          addRipple(m.pos.x, m.pos.z, (0.4 + m.mass / 80) * Math.min(1, 120 / Math.max(m.prevNearD, 10)));
+          addRipple(m.pos, (0.4 + m.mass / 80) * Math.min(1, 120 / Math.max(m.prevNearD, 10)));
           setEvent("〰 Meteor " + near.body.name + " yakınından geçti (d ≈ " + fmtLen(m.prevNearD) + ") — dalga yayıldı");
           $("iPerigee").textContent = near.body.name + " · " + fmtLen(m.prevNearD);
           m.wasClosing = false;
@@ -2818,37 +2915,42 @@
 
   // kaynaklar her karede yeniden nesne üretmeden, yeniden kullanılan
   // dizilere yazılır (çöp toplayıcı baskısı yok)
-  var CAGE_STRONG_KAPPA = 60; // bunun üstü "güçlü" kaynak: seri bileşke
-  var _wsrc = { n: 0, nStrong: 0, h2: new Float64Array(64), x: new Float64Array(64), y: new Float64Array(64), z: new Float64Array(64), k: new Float64Array(64) };
+  var _wsrc = { n: 0, nStrong: 0 };
+  var WSRC_FIELDS = ["x", "y", "z", "rs", "a", "R", "E", "hole", "hE", "C"];
+  WSRC_FIELDS.forEach(function (f) { _wsrc[f] = new Float64Array(64); });
   function collectWarpSources() {
     var S = _wsrc; S.n = 0;
-    // κ = GM · (Güneş'in κ'sı / GM☉) · bükülme · abartma
-    var base = settings.warp * CAGE_KAPPA_SUN / 20000;
-    function push(p, m, ex, pass, rh) {
-      var k = base * G * m * ex;
-      if (!(k >= CAGE_MIN_KAPPA)) return;
-      if ((k >= CAGE_STRONG_KAPPA || rh > 0) !== (pass === 0)) return; // kara delik daima güçlü
-      // v18.1: görsel doygunluk. Güneş kütlesi ×80 gibi değerlerde κ kafesin
-      // boyutunu aşıyor, tüm kafes küçük bir yumağa çöküyordu. κ yumuşak
-      // sınırlanır (1× Güneş'te etkisi < %1); parlaklık derinliği göstermeyi sürdürür.
-      k = CAGE_KAPPA_MAX * Math.tanh(k / CAGE_KAPPA_MAX);
+    function push(p, m, R, ex, strong, isHole) {
+      var rs = rsSim(m), E = CAGE_E * settings.warp * ex;
+      if (!(E * rs >= CAGE_MIN_ERS)) return;
+      // görsel doygunluk: E·r_s kafesin boyunu aşıp onu bir yumağa çevirmesin
+      E = CAGE_ERS_MAX * Math.tanh(E * rs / CAGE_ERS_MAX) / rs;
       if (S.n === S.x.length) { // kapasiteyi ikiye katla
-        ["x", "y", "z", "k", "h2"].forEach(function (f) { var a = new Float64Array(S.n * 2); a.set(S[f]); S[f] = a; });
+        WSRC_FIELDS.forEach(function (f) { var a = new Float64Array(S.n * 2); a.set(S[f]); S[f] = a; });
       }
-      S.x[S.n] = p.x; S.y[S.n] = p.y; S.z[S.n] = p.z; S.k[S.n] = k;
-      S.h2[S.n] = rh ? rh * rh : 0; S.n++;
+      var n = S.n++;
+      S.x[n] = p.x; S.y[n] = p.y; S.z[n] = p.z; S.rs[n] = rs; S.R[n] = R;
+      // Kara delikte abartma yalnız uzak alana uygulanır; o alan aynı kütleli
+      // yıldızınkiyle birebir aynıdır (Birkhoff): Güneş kara deliğe dönüşse
+      // de uzak kafes değişmez. Ufkun kendisi 1× ve kesindir.
+      S.hole[n] = isHole ? R : 0;
+      S.hE[n] = isHole ? Math.min(1, E) : 0;
+      S.E[n] = E - S.hE[n];
+      S.a[n] = Math.max(R, strong ? 5.5 * rs : 4 * rs); // 5.5: Güneş'in R/r_s oranı
+      S.C[n] = excessConst(rs, S.a[n]);
     }
-    // iki geçiş: önce güçlü kaynaklar (dizinin başına), sonra zayıflar
+    // önce kesin formül isteyen yoğun kaynaklar, sonra zayıflar
     for (var pass = 0; pass < 2; pass++) {
       for (var i = 0; i < bodies.length; i++) {
         var b = bodies[i];
         if (!(b.m > 0)) continue;         // yapay uydu vb.: ihmal edilebilir
-        var stellar = b === sunBody || b.isStar || b.isBH;
-        push(b.pos, b.m, stellar ? 1 : settings.massEx, pass, b.isBH ? b.R : 0);
+        var stellar = b === sunBody || !!b.isStar || !!b.isBH;
+        var dense = stellar || rsSim(b.m) > 0.01 * b.R;
+        if (dense === (pass === 0)) push(b.pos, b.m, b.R, stellar ? 1 : settings.massEx, stellar, b.isBH);
       }
-      for (var j = 0; j < meteors.length; j++) push(meteors[j].pos, meteors[j].mass, settings.massEx, pass);
       if (pass === 0) S.nStrong = S.n;
     }
+    for (var j = 0; j < meteors.length; j++) push(meteors[j].pos, meteors[j].mass, 0.5, settings.massEx, false, false);
     return S;
   }
 
@@ -3813,7 +3915,7 @@
     frameNo++;
     var skipHeavy = dtEma > 0.024 && (frameNo % 2 === 1) && !staticDirty;
     if ((!settings.paused || staticDirty) && !skipHeavy) {
-      if (settings.showLattice) updateWarpCage(collectWarpSources());
+      if (settings.showLattice) updateWarpCage(collectWarpSources(), !staticDirty);
       staticDirty = false;
     }
 
@@ -3886,6 +3988,15 @@
     getPhotons: function () { return photons; },
     getDebris: function () { return debris; },
     makePhoton: makePhoton,
+    // kafesi hemen çözer: base = düz uzaydaki adres, pos = çizilen yer (dalgasız),
+    // drawn = dalgayla birlikte ekrana giden köşeler
+    lattice: function () {
+      var S = collectWarpSources();
+      updateWarpCage(S);
+      return { base: warpCage.base, pos: cagePos, drawn: warpCage.geo.attributes.position.array,
+        src: S, seg: CAGE_SEG, c: C_LIGHT, addRipple: addRipple,
+        wave: function (x, y, z) { waveShift(ripples[ripples.length - 1], x, y, z); return [_wx, _wy, _wz]; } };
+    },
     memory: function () { return renderer.info.memory; }, // sızıntı denetimi
     sun: function () { return sunBody; }, editApply: editApply, // test: fizik düzenleme
     tick: tick // test: sabit dt ile elle adım at

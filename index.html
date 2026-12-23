@@ -360,7 +360,8 @@
 <div id="help" class="panel">
   <h2>Bu simülasyon ne gösteriyor?</h2>
   <div class="body">
-    <p><em>Uzay-zaman kafesi:</em> Genel Görelilik'e göre kütle uzay-zamanı büker. Sistemi saran tel kafesin her noktası, her kütleye doğru d·κ/(κ+d) kadar çekilir; burada κ = 2GM/c² kütleyle orantılı bir "görsel Schwarzschild yarıçapı"dır. Uzakta bu büzülme oranı ≈ 2GM/(rc²) olur — zayıf alanda metriğin gerçek sapmasıyla aynı biçim. Kafes hiçbir zaman katlanmaz: çizgiler kütleye yaklaştıkça sıklaşır ama birbirini kesmez. Parlaklık kütleçekim potansiyelini, yani o noktada zamanın ne kadar yavaş aktığını gösterir. Kuyular gerçek kütle oranındadır: Jüpiter Güneş'in ~1/1000'i, Dünya ~1/333 000'i kadardır. Bu yüzden gezegen kuyuları <em>Gezegen kuyusu abartması</em> kaydırıcısıyla büyütülür (1× = gerçek). Güneş, yıldızlar ve kara delikler hiç abartılmaz.</p>
+    <p><em>Uzay-zaman kafesi:</em> Kütle uzayı <em>aşağıya</em> değil, her yönden kendine doğru büker. Kafes, Genel Görelilik'in Schwarzschild çözümünden hesaplanır: dℓ² = dr²/(1 − r<sub>s</sub>/r) + r²dΩ², r<sub>s</sub> = 2GM/c². Çizgiler arasındaki her adım, cetvelle ölçülen <em>aynı gerçek uzunluktur</em>. Kütlenin yakınında aynı aralığa daha çok cetvel sığar; bu yüzden çizgiler orada sıklaşır (radyal oran √(1 − r<sub>s</sub>/r)) ve kütleye doğru kavis yapar. Çizgiler hiçbir zaman kesişmez. Parlaklık bükülmenin <em>zaman</em> kısmıdır: parlak yerde saatler yavaş işler. Gezegenleri yörüngede tutan asıl etki budur; uzayın bükülmesi ise ışığın sapmasının yarısını verir.</p>
+    <p><em>Neler abartılı?</em> Gerçekte Güneş uzayı yalnızca milyonda birkaç büker, gözle görülmez. Biçim ve kütle oranları doğrudur, ama sapma büyütülerek çizilir ("Bükülme şiddeti"). Gezegenler ayrıca <em>Gezegen kuyusu abartması</em> ile büyütülür (1× = gerçek oran; Jüpiter Güneş'in ~1/1000'i). Birbirine çok yakın ağır cisimlerde toplam yaklaşıktır.</p>
     <p><em>Merkür'ün enberi devinimi:</em> Merkür eliptik yörüngede sayısal olarak izlenir ve ivmesine GR'nin 1PN düzeltmesi eklenmiştir: yörüngenin Güneş'e en yakın noktası (enberi) her turda biraz kayar ve pembe iz bir <em>rozet deseni</em> çizer. Newton kuramının açıklayamadığı bu kayma (gerçekte yüzyılda 43 yay-saniyesi) GR'nin ilk büyük zaferiydi. Kayma miktarı sol alttaki panelde ölçülür; görülebilirlik için abartılmıştır.</p>
     <p><em>Meteor:</em> Rastgele bir hedefe (Güneş ya da bir gezegen) öngörülü atışla meteor fırlatılır. Yörüngesi bükülmüş uzay-zamanda sapar: çarpabilir, yakalanabilir ya da sapan etkisiyle savrulabilir — Jüpiter'in derin kuyusu güçlü savurmalar için idealdir. Ağır meteorlar Dünya çevresindeki <em>uyduların yörüngesini fiilen saptırır</em>; "Uyduları Sıfırla" bozulan takımyıldızı geri getirir.</p>
     <p><em>Işık bükülmesi:</em> "Işık Demeti", Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (zayıf alanda α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Yol, Schwarzschild jeodeziğinin kesin eğriliğiyle hesaplanır: kara deliğin 2.6 r<sub>s</sub> yakınına giren ışık yakalanır. Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
@@ -401,9 +402,9 @@
 </div>
 </div>
 
-<script src="js/i18n.js?v=4"></script>
+<script src="js/i18n.js?v=5"></script>
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=49"></script>
+<script src="js/main.js?v=52"></script>
 </body>
 </html>

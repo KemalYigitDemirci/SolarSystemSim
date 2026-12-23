@@ -1,5 +1,18 @@
 # Sürüm Geçmişi
 
+## v23 — Uzay-zaman kafesi metrikten hesaplanıyor (2026-12-23)
+
+| # | Hata (ölçülen) | Düzeltme |
+|---|----------------|----------|
+| 1 | Kafes uydurma bir yasayla (d' = d²/(κ+d)) büzülüyordu: radyal sıkışma 1/r² ile sönüyordu (10 r_s'de %0.8, kesin değer %5.7) | Schwarzschild metriğinin uzay kısmı: eşit gerçek uzunlukta adımlar, dr/dℓ = √(1 − r_s/r) |
+| 2 | Birden çok kütlede çöküşün merkezi cisimlerin üstüne düşmüyordu | Katkılar cismin gerçek yerinden toplanır, köşe Newton yöntemiyle çözülür; çizgiler kanıtlı olarak kesişmez |
+| 3 | Kara delik ufku kafese ayrı bir uydurma formülle ekleniyordu; bazı köşeler ufkun içine giriyordu | Kesin çözüm ufukta biter; aynı kütleli yıldız ve kara deliğin uzak kafesi aynıdır |
+| 4 | Kütleçekim dalgası yalnız dikey esniyordu, cephesi silindirdi; dalga boyu (70) kafesin çözebildiğinden (175) kısaydı | Küresel cephe; enine, izsiz, dört kutuplu gerilme; çözülebilir dalga boyu |
+| 5 | Güneş'e en yakın kafes çizgisi 550 birim uzaktaydı; güçlü bükülme görünmüyordu | Ortada üç kat ince iç kafes |
+
+- 6 yeni kafes testi: `node tests/regression.js kafes` (toplam 38).
+- Maliyet: kare başına ortanca JS süresi 3.0 → 4.8 ms.
+
 ## v22 — Fizik düzeltmeleri (2026-12-23)
 
 Her madde kuramdan ya da bağımsız bir çözümden hesaplanan değerle ölçüldü:
