@@ -34,6 +34,69 @@
 
   // ---------- Statik arayüz (tam eşleşme) ----------
   var S = {
+    "Cisim ekle": "Add body",
+    "Yeni bir gezegen, yıldız ya da kara delik ekle": "Add a planet, star or black hole",
+    "Meteor at": "Throw meteor",
+    "Işık gönder": "Send light",
+    "Güneş fırtınası": "Solar storm",
+    "Ayarlar": "Settings",
+    "Kafes, zaman ve meteor ayarları": "Lattice, time and meteor settings",
+    "Ölçümler": "Readings",
+    "Saat farkları ve ölçümler": "Clock offsets and readings",
+    "Yardım": "Help",
+    "Bakılan cisim": "Looking at",
+    "Tüm sistem": "Whole system",
+    "Tüm sistemi göster (R)": "Show the whole system (R)",
+    "Kapat": "Close",
+    "Küçük cisimleri büyüt": "Enlarge small bodies",
+    "Meteor": "Meteor",
+    "Hız": "Speed",
+    "Kısayollar": "Shortcuts",
+    "Duraklat": "Pause",
+    "Boşluk": "Space",
+    "Rastgele meteor": "Random meteor",
+    "Işık demeti": "Light beam",
+    "Sonraki / önceki cisim": "Next / previous body",
+    "Seçimi bırak": "Deselect",
+    "Seçimi bırak (Esc)": "Deselect (Esc)",
+    "Simülasyonu sıfırla": "Reset simulation",
+    "Küçük cisim": "Small body",
+    "Hız (dairesel hızın %'si)": "Speed (% of circular)",
+    "Yörünge yarıçapı": "Orbit radius",
+    "Yörüngeye ekle": "Add to orbit",
+    "Fareyle ekle": "Add with the mouse",
+    "Yerleştir": "Place",
+    "Fırlat": "Launch",
+    "Tıkladığınız noktaya koyar; öngörülen yörünge canlı çizilir": "Places it where you click; the predicted orbit is drawn live",
+    "Tıkladığınız yöne fırlatır": "Launches it toward the click",
+    "Yerleştirirken öngörülen yörünge çizilir. İşaret kırmızıysa cisim kaçacak kadar hızlıdır.": "The predicted orbit is drawn while placing. A red marker means the body is fast enough to escape.",
+    "Geçen süre": "Elapsed time",
+    "Merkür'ün devinimi": "Mercury precession",
+    "Son yakın geçiş": "Last close pass",
+    "Meteor sayısı": "Meteors",
+    "Kare hızı": "Frame rate",
+    "Saatler Dünya'ya göre ne kadar farklı işliyor?": "How do clocks run compared with Earth?",
+    "Kütleye yakın ve hızlı hareket eden saatler geri kalır. Işık hızı bilerek küçük seçildiği için farklar gerçekte olduğundan çok daha büyüktür.": "Clocks near a mass and fast-moving clocks fall behind. The speed of light is set small on purpose, so the differences are far larger than in reality.",
+    "Kayaç": "Rocky",
+    "Gaz": "Gas",
+    "Kayaç gezegene dönüştür": "Turn into a rocky planet",
+    "Gaz devine dönüştür": "Turn into a gas giant",
+    "Yıldıza dönüştür": "Turn into a star",
+    "Kara deliğe dönüştür": "Turn into a black hole",
+    "Ayrıntıları göster": "Show details",
+    "Ayrıntıları gizle": "Hide details",
+    "Yörünge": "Orbit",
+    "Periyot": "Period",
+    "Yüzey çekimi": "Surface gravity",
+    "Kaçış hızı": "Escape velocity",
+    "Schwarzschild yarıçapı": "Schwarzschild radius",
+    "Işık sapması": "Light deflection",
+    "Başka cisimle değiştir": "Replace with another body",
+    "Güneş'e düşür": "Drop into Sun",
+    "Değiştir": "Replace",
+    "Kafesin rengi: zamanın akışı": "Lattice color: the flow of time",
+    "normal": "normal",
+    "yavaş": "slow",
     "Güneş Sistemi Uzay-Zaman Simülasyonu": "Solar System Space-Time Simulation",
     "Güneş Sistemi Uzay-Zaman Simülasyonu — Genel Görelilik": "Solar System Space-Time Simulation — General Relativity",
     "Genel Görelilik — Güneş'ten Kuiper Kuşağı'na": "General Relativity — from the Sun to the Kuiper Belt",
@@ -96,7 +159,6 @@
     "saatinin Dünya yüzeyine göre birikmiş farkı:": "clock's accumulated offset vs Earth's surface:",
     "Yüksekteki saat kütleçekim kuyusundan uzaklaştığı için": "A clock higher up runs",
     "hızlı": "faster", ", hızlı hareket eden saat ise": " because it sits farther out of the gravity well, while a fast-moving clock runs",
-    "yavaş": "slower",
     "işler. Gerçek GPS uyduları bu iki etkinin toplamı yüzünden günde ~38 µs ileri gider ve sürekli düzeltilir. Buradaki değerler, küçük seçilmiş c nedeniyle abartılıdır.":
       ". Real GPS satellites gain ~38 µs per day from the sum of these two effects and are corrected continuously. The values here are exaggerated because c is chosen small.",
     "Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · F / ⇧F = sonraki / önceki cisim · Esc = odağı bırak":
@@ -228,21 +290,18 @@
 
   // ---------- İngilizce yardım paneli (güncel özelliklere göre yazıldı) ----------
   var HELP_EN = [
-    ["Space-time lattice:", "Mass does not bend space <b>downward</b> but toward itself from every side. The lattice is computed from General Relativity's Schwarzschild solution: dℓ² = dr²/(1 − r_s/r) + r²dΩ², with r_s = 2GM/c². Every step between lines is the <b>same true length</b> as measured with a ruler. Near a mass more rulers fit into the same interval, so the lines crowd together there (radial ratio √(1 − r_s/r)) and curve toward the mass. Lines never cross. Brightness shows the <b>time</b> part of the curvature: clocks run slow where it is bright. That part is what keeps planets in orbit; the curvature of space supplies half of the bending of light."],
-    ["What is exaggerated?", "In reality the Sun bends space by only a few parts per million, far too little to see. The shape and the mass ratios are correct, but the distortion is drawn enlarged (<b>Warp strength</b>). Planets are enlarged further with the <b>Planet well exaggeration</b> slider (1× = real ratio; Jupiter ≈ 1/1000 of the Sun). For heavy bodies very close to each other the sum is approximate."],
-    ["Mercury's perihelion precession:", "Mercury is integrated numerically on an eccentric orbit with GR's 1PN correction. Its closest point to the Sun shifts every orbit and the pink trail draws a <b>rosette</b>. This shift (43 arcseconds per century in reality), which Newton's theory could not explain, was GR's first great success. It is measured in the lower-left panel and exaggerated for visibility."],
-    ["Light bending:", "A light beam sends parallel photons past the Sun — the 1919 Eddington experiment. GR predicts <b>exactly twice</b> the Newtonian deflection (α = 4GM/c²b in weak fields); close rays bend more than distant ones (gravitational lensing). Paths follow the exact curvature of Schwarzschild light rays: light passing within 2.6 horizon radii of a black hole is captured. c is chosen small on purpose so the effect is visible."],
-    ["Black holes:", "The event horizon follows from the mass (r = 2GM/c²) and cannot be set by hand. What you see is the <b>shadow</b> (≈ 2.6 × the horizon), a thin bright <b>photon ring</b> — as in the Event Horizon Telescope images — and a hot <b>accretion disk</b>. The lattice never enters the horizon; it piles up on its surface. Anything that crosses the horizon is swallowed and the black hole grows — the Sun included. Two colliding black holes <b>merge</b> and radiate up to ~5% of their mass as gravitational waves. With the small visual c, horizons are far larger than in reality, so the drawn horizon is softly capped (1:1 up to ≈ 40 solar masses)."],
-    ["Time dilation:", "The lower-right panel compares each clock with a clock on Earth's surface: dτ/dt = √(1 + 2Φ/c²)·√(1 − v²/c²). Clocks deep in a well (Sun's surface, Mercury, Jupiter) run slow; outer ones run fast. At an event horizon a clock stops. The twin-clock line accumulates the offset of the focused body."],
-    ["Magnetospheres and solar storms:", "Dipole field lines are drawn for Earth, Jupiter and Saturn (r = L·R·cos²λ). The solar wind compresses the day side and stretches the night side into a magnetotail. The Sun occasionally (or via 🌩) launches a <b>coronal mass ejection</b>; when it reaches a planet the magnetosphere is compressed and <b>auroras</b> glow at the poles — a geomagnetic storm."],
-    ["Impacts and gravitational waves:", "A meteor that hits a planet adds its mass (the well deepens), gives it a momentum kick (the orbit shifts) and leaves the impact site glowing. Close passes and impacts emit transverse gravitational-wave rings that travel at light speed and fade as 1/r."],
-    ["Full N-body physics (sandbox):", "The Sun, planets, moons, added bodies and meteors all pull on each other with real mass ratios (symplectic velocity-Verlet). Planets can collide and shatter, black holes can swallow them; if chaos wins, press <b>🔄 Reset</b>. <b>🔥 Drop into Sun</b> removes a planet's angular momentum and reports the impact energy. The Sun is pulled too: the scene is drawn in its (accelerated) frame. Mass that falls into the Sun is added to it. Earth obeys the same rules; if it is destroyed, clocks are compared with a distant observer."],
-    ["Belts:", "The asteroid belt and the Kuiper Belt contain 7,400 test particles that feel the Sun and every planet, star and black hole, and are swept up on contact. Put a black hole inside a belt to carve a gap and create particle streams."],
-    ["Focus and editing:", "Click a body or choose it from the Focus menu: the camera follows it and the physics card shows orbit, period, speed, surface gravity, escape velocity, Schwarzschild radius and clock rate. The ⚙ sliders change mass, speed and size live. <b>🔁 Replace with Selected Type</b> swaps the focused body — the Sun included — for a new one (moons are transferred)."],
-    ["Creating bodies:", "<b>🧪 Create Body</b> opens a panel: choose type, mass, size, speed (% of circular: 100% = circle, lower/higher = ellipse, very high = escape) and insertion radius. 🎯 launches toward the clicked point; 📍 shows the predicted orbit live and places the body where you click (the marker turns red at escape speed)."],
-    ["SI units:", "Everything is converted to SI with Earth as the anchor: 30 sim masses = 5.97×10²⁴ kg, Earth's orbit = 1 AU, Earth's year = 1 year — which reproduces Earth's real orbital speed (29.8 km/s). The physics card also shows real values next to the compressed ones."],
-    ["Note:", "Distances, body sizes and the speed of light are compressed or exaggerated for visibility; mass ratios are real."],
-    ["Controls:", "Left mouse = rotate, wheel = zoom, right mouse = pan. Space = pause · M = meteor · L = light · R = camera · F / Shift+F = next / previous body · Esc = release focus. Click near a body to select it; click the control panel title to collapse it; ▾ / ✕ on the physics card collapse it or release focus."]
+    ["Space-time lattice", "Mass does not bend space downward but toward itself from every side. Every step of the lattice is the same true length, measured with a ruler. Near a mass more rulers fit into the same interval, so the lines crowd together there and curve toward the mass. The calculation is the spatial part of the Schwarzschild metric: dℓ² = dr²/(1 − r<sub>s</sub>/r) + r²dΩ², r<sub>s</sub> = 2GM/c²."],
+    ["Colors", "Time flows normally where the lattice is blue and slows down where it is amber. The bending of time is what mainly keeps planets in orbit."],
+    ["What does the lattice follow?", "The body you are looking at. Move close to a planet and the cells shrink until that planet's own curvature shows. Increase its mass in the card on the right and watch the lattice sink in."],
+    ["What is enlarged?", "In reality the Sun bends space by only a few parts per million, far too little to see. The shape of the curvature is correct; its size is enlarged. More mass always means more curvature, but the enlargement slows down for very heavy bodies. Small bodies are enlarged further; choose 1× in Settings to use the real mass ratio."],
+    ["Bending of light", "Light passing the Sun is deflected exactly twice as much as Newton predicted (α = 4GM/c²b). Eddington confirmed relativity by measuring this in 1919. Light that passes very close to a black hole is captured."],
+    ["Mercury's precession", "Mercury's closest point to the Sun shifts a little on every orbit, so its trail draws a rosette. Newton could not explain this shift, which is 43 arcseconds per century in reality and enlarged here. The measurement is in the Readings panel."],
+    ["Black holes", "The size of the event horizon follows from the mass and cannot be set by hand. Anything that crosses it is swallowed and the black hole grows. Two colliding black holes merge and radiate up to about 5% of their mass as gravitational waves."],
+    ["Gravitational waves", "They spread at the speed of light from impacts and close passes. Where they pass, space is stretched in one direction and squeezed in the perpendicular one."],
+    ["Solar storm", "When matter ejected by the Sun reaches a planet, it compresses the magnetosphere and lights auroras at the poles. The magnetic field lines of Earth, Jupiter and Saturn are drawn."],
+    ["Free experiment", "The Sun, planets, moons and every body you add attract each other with real mass ratios. Planets can collide and shatter. If things get out of hand, reset the simulation in Settings."],
+    ["Scale", "Distances, sizes and the speed of light are changed for visibility; mass ratios are real. Values on the cards are converted to SI units."],
+    ["Mouse", "Rotate with the left button, zoom with the wheel, pan with the right button. Clicking near a body is enough to select it."]
   ].map(function (p) { return "<p><em>" + p[0] + "</em> " + p[1] + "</p>"; }).join("");
 
   function translateNode(n) {
@@ -271,17 +330,15 @@
   }
 
   function init() {
-    // dil düğmesi (araç çubuğunda)
-    var tb = document.getElementById("toolbar");
+    // dil düğmesi (sol çubuğun sonunda)
+    var tb = document.getElementById("rail");
     if (tb) {
-      var sep = document.createElement("span"); sep.className = "tbSep";
       var b = document.createElement("button");
       b.id = "langBtn";
-      b.textContent = EN ? "TR" : "EN";
+      b.textContent = EN ? "Türkçe" : "English";
       b.title = EN ? "Türkçe'ye geç" : "Switch to English";
-      b.style.cssText = "font-size:12px;font-weight:600;letter-spacing:.5px";
       b.addEventListener("click", function () { setLang(EN ? "tr" : "en"); });
-      tb.appendChild(sep); tb.appendChild(b);
+      tb.appendChild(document.createElement("hr")); tb.appendChild(b);
     }
     if (!EN) return;
     document.documentElement.lang = "en";

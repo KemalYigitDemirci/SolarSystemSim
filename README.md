@@ -62,12 +62,13 @@ kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
 - **3B uzay-zaman kafesi:** Schwarzschild metriğinin uzay kısmından
   (dℓ² = dr²/(1 − r_s/r) + r²dΩ²) hesaplanır. Çizgiler arasındaki adımlar eşit
   *gerçek* uzunluktadır; kütleye yakın aynı aralığa daha çok cetvel sığdığı
-  için sıklaşırlar. Her köşe X = x + ΣE·(ℓ(r) − r)·n̂ denkleminden Newton
-  yöntemiyle çözülür; dönüşüm her kütle dağılımında birebirdir, çizgiler
-  kesişmez. Güneş'in çevresinde üç kat ince bir iç kafes vardır.
-- **Parlaklık** zaman kısmını (|Φ|/c²) gösterir: parlak yerde saat yavaştır.
-- **Abartma:** sapma, yasanın biçimi korunarak 25× büyütülür ("Bükülme
-  şiddeti" 1×); gezegenlerde ayrıca "Gezegen kuyusu abartması" (1× = gerçek oran).
+  için sıklaşırlar. Dönüşüm her kütle dağılımında birebirdir, çizgiler kesişmez.
+- **Kafes bakılan cismi izler:** o cismi merkez alır, yakınlaştıkça gözleri
+  küçülür. Kütle değişince bükülme her zaman aynı yönde değişir.
+- **Renk** zaman kısmını (|Φ|/c²) gösterir: mavi normal, kehribar yavaş akan zaman.
+- **Büyütme:** gerçek sapma gözle görülmez. Çizilen kuyu S = K·ln(1 + E·r_s/K):
+  hafif cisimde kütleyle doğru orantılı, ağırda yavaşlayan ama hep artan bir
+  büyütme. "Küçük cisimleri büyüt" 1× iken gerçek kütle oranı kullanılır.
 - **Kütleçekim dalgaları (temsilî):** c hızında yayılan küresel cephe; gerilme
   enine, izsiz (hacim korunur), dört kutuplu ve 1/r ile azalır.
 
@@ -98,14 +99,16 @@ kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
   değiştirme (aylar aktarılır); fare ile nişan alıp fırlatma.
 - **Fizik düzenleme:** odaklanılan her cismin kütlesi, yörünge hızı ve
   boyutu fizik kartındaki ⚙ kaydırıcılarla canlı değiştirilebilir.
+- **Yerleşim:** solda araç çubuğu (Cisim ekle, Ayarlar, Ölçümler, Yardım; aynı
+  anda bir panel açılır), altta zaman çubuğu, sağda seçilen cismin kartı.
 - Kaydırıcılar / değer kutuları (SI birimli): zaman hızı, bükülme şiddeti,
-  gezegen kuyusu abartması, meteor hızı/kütlesi, ekleme yarıçapı.
+  küçük cisimleri büyütme, meteor hızı/kütlesi, yörünge yarıçapı.
 - Kısayollar: **Boşluk** duraklat · **M** meteor · **L** ışık · **R** kamera ·
   **F / Shift+F** sonraki / önceki cisim · **Esc** odağı bırak.
-- **Dönüştür:** fizik kartındaki 🪨 / 🪐 / ⭐ / ⚫ düğmeleriyle herhangi bir cisim
+- **Dönüştür:** fizik kartındaki Kayaç / Gaz / Yıldız / Kara delik düğmeleriyle herhangi bir cisim
   (kara delik dahil) başka türe çevrilir; kütle ve yarıçap türe göre ayarlanır.
 - Cismin yakınına tıklamak seçmek için yeterli; imleç altında adı görünür.
-  Sol panel ve fizik kartı daraltılabilir.
+  Fizik kartının ayrıntıları gizlenebilir.
 
 ## Fizik notları
 
@@ -121,9 +124,9 @@ kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
 - Çarpışmalarda kütle ve momentum taşınır; Güneş'e düşen kütle Güneş'e katılır,
   çarpışan kara delikler birleşir (kütlenin en çok ~%5'i dalga olarak ışınır).
 - Zaman hızı en çok 10 yıl/sn'dir; üstünde yörüngeler doğru çözülemez.
-- Kafes tek kütlede metriğin kesin çözümüdür; çok kütlede katkılar doğrusal
-  toplanır (cisimler r_s'ye göre uzaksa doğru, iç içe yakın kara deliklerde
-  yaklaşık). Çok büyük kütlelerde büyütme yumuşak biçimde sınırlanır.
+- Kafes, metriğin zayıf alan (doğrusal) çözümüdür; Güneş sistemi gerçekte bu
+  kadar zayıf alandadır. Kara delikte buna kesin Schwarzschild çözümü eklenir.
+  İç içe yakın kara deliklerde toplam yaklaşıktır.
 - Bilinen basitleştirmeler: 1PN düzeltmesi yalnız Merkür'e uygulanır; bir ay
   yıldıza çevrilse bile kendi gezegenini sarsmaz; çarpışma yarıçapları
   büyütülmüş görsel yarıçaplardır.

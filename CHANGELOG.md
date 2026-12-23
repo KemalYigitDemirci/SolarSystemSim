@@ -1,5 +1,19 @@
 # Sürüm Geçmişi
 
+## v24 — Kütleye doğru tepki veren kafes, yeni arayüz (2026-12-23)
+
+| # | Hata (ölçülen) | Düzeltme |
+|---|----------------|----------|
+| 1 | **Kütle artınca uzay düzleşiyordu** (v23 hatası): Güneş ×10 yapılınca 250 birimdeki çekilme 139'dan 21'e düşüyordu. Büyütmenin üst sınırı sabitti, yumuşatma yarıçapı ise kütleyle büyüyordu | Kuyu S = K·ln(1 + E·r_s/K): kütleyle her zaman artar; gezegen yıldıza ya da kara deliğe dönüşürken de sığlaşmaz |
+| 2 | Kafesin gözleri sabitti (259–778 birim): bir gezegene yaklaşınca çevresinde çizgi kalmıyor, kütlesini değiştirmek görünmüyordu | Kafes bakılan cismi merkez alır, gözleri kamera uzaklığına uyar |
+| 3 | Ağır cisim bütün kafesi içine çekip yok ediyordu | İçeri çekilen çizgilerin yerini dıştakiler alır |
+| 4 | Çizgi kalabalığı okunmuyordu | Kenarlara doğru solan küresel kafes; mavi → kehribar renk zamanın yavaşlamasını gösterir |
+| 5 | Paneller sahneyi kaplıyordu | Yeni arayüz: sol araç çubuğu, aynı anda tek panel, altta zaman çubuğu, sağda cisim kartı, kısa yardım metni, telefon yerleşimi |
+
+- Esc artık sırayla nişanı, açık paneli, sonra seçimi kapatır.
+- 4 yeni kafes testi (toplam 42).
+- Maliyet: kare başına ortanca JS süresi 4.8 → 6.1 ms.
+
 ## v23 — Uzay-zaman kafesi metrikten hesaplanıyor (2026-12-23)
 
 | # | Hata (ölçülen) | Düzeltme |

@@ -5,406 +5,330 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Güneş Sistemi Uzay-Zaman Simülasyonu — Genel Görelilik</title>
 <style>
+  /* Renkler kafesten gelir: mavi = normal akan zaman, kehribar = yavaşlayan zaman */
+  :root {
+    color-scheme: dark;
+    --ink: rgba(11, 17, 34, .93); --raise: #18223d; --line: #2a3658;
+    --text: #e9edf8; --soft: #a3aecb; --flat: #7ba7ff; --deep: #ffb35c; --bad: #ff8a7a;
+    --gap: 12px; --rail: 76px;
+  }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  :root { color-scheme: dark; } /* koyu kaydırma çubukları */
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #04060d; font-family: "Segoe UI", system-ui, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #04060d; }
+  body, button, input, select { font-family: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif; }
+  body { color: var(--text); font-size: 14px; line-height: 1.45; }
   canvas { display: block; }
+  .panel { position: absolute; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; user-select: none; }
 
-  .panel {
-    position: absolute; color: #cfe3ff; background: rgba(8, 14, 28, 0.82);
-    border: 1px solid rgba(90, 140, 220, 0.35); border-radius: 10px;
-    padding: 12px 14px; backdrop-filter: blur(6px); font-size: 13px;
-    user-select: none;
-    animation: panelIn .55s cubic-bezier(.2,.8,.3,1) both;
-  }
-  @keyframes panelIn {
-    from { opacity: 0; transform: translateY(14px) scale(.98); }
-    to   { opacity: 1; transform: none; }
-  }
-  #ui { animation-delay: .05s; }
-  #info { animation-delay: .2s; }
-  #help { animation-delay: .3s; }
-  #dilation { animation-delay: .4s; }
-
-  @keyframes evFlash {
-    0% { background: rgba(255, 200, 80, 0.4); }
-    100% { background: transparent; }
-  }
-  #iEvent { border-radius: 4px; padding: 0 3px; display: inline-block; }
-  #iEvent.flash { animation: evFlash .8s ease; }
-  #iEvent .evOld { opacity: 0.5; font-size: 11px; }
-  /* Yerleşim: sol üst sabit panel; sol alt ve sağ kenar akış sütunları —
-     paneller aynı sütunda alt alta dizildiği için çakışamazlar. */
-  /* Kontrol paneli alt sınırı bilgi paneline yer bırakır: taşan içerik
-     panel içinde kayar, paneller asla üst üste binmez. */
-  #ui { top: 14px; left: 14px; width: 300px; max-height: calc(100vh - 300px); overflow-y: auto; overflow-x: hidden; }
-
-  #leftBottom {
-    position: absolute; left: 14px; bottom: 14px; width: 265px;
-    display: flex; flex-direction: column; gap: 10px;
-    max-height: calc(100vh - 28px); pointer-events: none;
-  }
-  #leftBottom .panel { position: static; pointer-events: auto; }
-
-  #rightCol {
-    position: absolute; top: 14px; right: 14px; bottom: 14px; width: 300px;
-    display: flex; flex-direction: column; gap: 10px; pointer-events: none;
-  }
-  #rightCol .panel { position: static; pointer-events: auto; }
-  #ui h1 { font-size: 15px; margin-bottom: 2px; color: #8fc4ff; }
-  #ui .sub { font-size: 11px; color: #7f96b8; margin-bottom: 10px; }
-  .row { display: flex; align-items: center; justify-content: space-between; margin: 7px 0; gap: 8px; }
-  .row label { flex: 1; }
-  .row input[type=range] { flex: 1.2; min-width: 0; accent-color: #4da3ff; } /* v18: dar panelde yatay taşma yok */
-  .row .val { width: 38px; text-align: right; color: #8fc4ff; font-variant-numeric: tabular-nums; }
-  .row select {
-    flex: 1.4; background: #101c33; color: #cfe3ff; border: 1px solid #3a6db5;
-    border-radius: 6px; padding: 3px 4px; font-size: 12px;
-  }
-  .row input[type=text] {
-    flex: 1.4; background: #101c33; color: #cfe3ff; border: 1px solid #3a6db5;
-    border-radius: 6px; padding: 3px 6px; font-size: 12px;
-  }
-  .row input[type=text]::placeholder { color: #5a7398; }
-  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 10px 0; }
-  .checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-  .checks input { accent-color: #4da3ff; }
-  .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   button {
-    background: #17335e; color: #dbeaff; border: 1px solid #3a6db5;
-    border-radius: 7px; padding: 7px 12px; cursor: pointer; font-size: 13px;
-    transition: background .15s, transform .12s, box-shadow .18s;
+    color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 4px;
+    padding: 7px 12px; font-size: 14px; cursor: pointer; transition: background .12s, border-color .12s;
   }
-  button:hover {
-    background: #1f4680; transform: translateY(-1.5px);
-    box-shadow: 0 4px 14px rgba(77, 163, 255, 0.28);
-  }
-  button:active { transform: translateY(0) scale(.96); box-shadow: none; }
-  input[type=range] { transition: filter .15s; }
-  input[type=range]:hover { filter: brightness(1.25); }
+  button:hover { background: #22305a; border-color: #44588f; }
+  button:active { background: #2a3b6e; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--flat); outline-offset: 1px; }
+  button.primary { background: var(--deep); border-color: var(--deep); color: #1c1205; }
+  button.primary:hover { background: #ffc47f; }
+  button.danger { background: none; border-color: #7a3a3a; color: var(--bad); }
+  button.danger:hover { background: #3a1a1f; }
+  svg.ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
 
-  .seg { display: flex; flex: 1.4; gap: 4px; }
-  .seg button { flex: 1; padding: 4px 6px; font-size: 12px; opacity: .6; }
-  .seg button.active {
-    opacity: 1; border-color: #e07a3f; background: #4a2f16;
-    box-shadow: 0 0 8px rgba(224, 122, 63, 0.4);
+  input[type=range] { accent-color: var(--flat); min-width: 0; width: 100%; height: 20px; cursor: pointer; }
+  input[type=checkbox] { accent-color: var(--flat); width: 16px; height: 16px; }
+  select, input[type=text], .valbox, .valedit {
+    background: #0c1328; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 7px; font-size: 13px; min-width: 0;
   }
-  button.primary { background: #b0491f; border-color: #e07a3f; font-weight: 600; }
-  button.primary:hover { background: #d15a26; }
-  button.light { background: #6b5c14; border-color: #c2a728; }
-  button.light:hover { background: #8a7719; }
+  .valbox, .valedit { text-align: right; font-variant-numeric: tabular-nums; width: 100%; }
+  ::placeholder { color: #6f7ca0; }
 
-  .hint { margin-top: 9px; font-size: 10.5px; color: #7f96b8; }
+  /* Bir ayar: üstte ad ve değer, altta tam genişlikte kaydırıcı */
+  .row { display: grid; grid-template-columns: 1fr 112px; align-items: center; gap: 2px 10px; margin: 12px 0; }
+  .row > label { color: var(--soft); }
+  .row > input[type=range] { grid-column: 1 / -1; grid-row: 2; }
+  .row > select, .row > input[type=text], .row > .seg { grid-column: 1 / -1; }
+  .unitbox { display: flex; align-items: center; gap: 5px; }
+  .uunit { color: var(--soft); font-size: 12px; min-width: 26px; }
+  .seg { display: flex; gap: 4px; }
+  .seg button { flex: 1; padding: 6px 4px; font-size: 13px; white-space: nowrap; }
+  .seg button.active, .seg button:disabled { background: #2b407a; border-color: var(--flat); color: #fff; cursor: default; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .btns button { flex: 1; }
+  .hint { color: var(--soft); font-size: 12.5px; margin-top: 10px; }
+  .checks { display: grid; gap: 9px; margin: 14px 0; }
+  .checks label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+  h3 { font-size: 14px; font-weight: 600; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
 
-  #info { font-size: 12px; line-height: 1.7; }
+  /* Sol araç çubuğu */
+  #rail { left: var(--gap); top: var(--gap); width: var(--rail); padding: 5px; display: flex; flex-direction: column; gap: 2px; z-index: 5; }
+  #rail button { background: none; border-color: transparent; padding: 7px 2px 6px; font-size: 12px; line-height: 1.2; color: var(--soft); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  #rail button:hover { background: var(--raise); color: var(--text); }
+  #rail button.active { background: #2b407a; color: #fff; }
+  #rail hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
 
-  /* Orta-üst araç çubuğu: oluştur, atışlar, duraklat, zaman hızı */
-  #toolbar {
-    top: 14px; left: 50%; transform: translateX(-50%);
-    display: flex; align-items: center; gap: 6px; padding: 8px 10px;
-    animation: none;
+  /* Açılan panel: aynı anda yalnız biri */
+  .drawer {
+    left: calc(var(--gap) * 2 + var(--rail) - 4px); top: var(--gap); width: 312px; padding: 16px;
+    max-height: calc(100vh - 100px); overflow-y: auto; display: none; z-index: 4;
   }
-  #toolbar button { padding: 6px 12px; font-size: 15px; }
-  #toolbar button.active { border-color: #e07a3f; background: #4a2f16; box-shadow: 0 0 8px rgba(224,122,63,0.4); }
-  #toolbar .tbSep { width: 1px; height: 24px; background: rgba(90, 140, 220, 0.35); }
-  #tsView { width: 96px; text-align: center; color: #8fc4ff; font-size: 13px; background: #101c33; border: 1px solid #3a6db5; border-radius: 6px; padding: 4px 2px; font-family: inherit; }
-  #tsView:focus { outline: none; border-color: #e07a3f; }
+  .drawer.open { display: block; }
+  .drawer h2, #ui h1 { font-size: 18px; font-weight: 600; line-height: 1.25; padding-right: 34px; }
+  .drawer .close { position: absolute; right: 10px; top: 10px; padding: 2px 9px; background: none; border-color: transparent; color: var(--soft); }
+  #help { width: 420px; }
+  #help .body { margin-top: 12px; color: #cbd3e8; line-height: 1.6; }
+  #help .body p { margin-bottom: 14px; }
+  #help .body em { font-style: normal; color: var(--text); font-weight: 600; }
+  #help .body p > em:first-child { display: block; }
 
-  /* Cisim Oluştur paneli: yalnızca istenince açılır, ana panelin sağında */
-  #creator {
-    top: 14px; left: 326px; width: 280px;
-    max-height: calc(100vh - 28px); overflow-y: auto;
-    opacity: 0; transform: translateX(-14px) scale(.98);
-    pointer-events: none; animation: none;
-    transition: opacity .3s ease, transform .3s cubic-bezier(.2,.8,.3,1);
-  }
-  #creator.open { opacity: 1; transform: none; pointer-events: auto; }
-  #creator h2 {
-    font-size: 14px; color: #8fc4ff;
-    display: flex; justify-content: space-between; align-items: center;
-    margin-bottom: 6px;
-  }
-  #creator h2 button { padding: 2px 9px; font-size: 12px; }
+  .facts { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .facts td, .facts th { padding: 5px 0; text-align: left; font-weight: 400; border-bottom: 1px solid rgba(42, 54, 88, .6); }
+  .facts td:last-child, .facts th:last-child { text-align: right; }
+  .facts th { color: var(--soft); }
 
-  /* Değiştirme iletişim kutusu: cisim + özellik seçimi */
-  #swapModal {
-    position: fixed; inset: 0; display: none; z-index: 60;
-    background: rgba(2, 5, 12, 0.6);
-    align-items: center; justify-content: center;
-  }
-  #swapModal.open { display: flex; }
-  #swapModal .box {
-    position: static; width: 330px;
-    animation: panelIn .25s cubic-bezier(.2,.8,.3,1) both;
-  }
-  #swapModal h2 { font-size: 14px; color: #8fc4ff; margin-bottom: 8px; }
-  #swapModal .val { width: 80px; }
+  /* Sol üst: bakılan cisim */
+  #view { top: var(--gap); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; z-index: 3; }
+  #view label { color: var(--soft); white-space: nowrap; }
+  #view select { min-width: 150px; }
 
-  /* Fizik kartı: ekranın orta-altında, iki sütunlu, kimseyle çakışmaz */
-  #focusCard {
-    position: absolute; left: 50%; bottom: 14px;
-    width: 480px; max-width: calc(100vw - 620px);
-    min-width: 320px;
-    font-size: 12px; line-height: 1.6;
-    animation: none;
-    opacity: 0; transform: translate(-50%, 14px) scale(.97);
-    pointer-events: none;
-    transition: opacity .3s ease, transform .3s cubic-bezier(.2,.8,.3,1);
-  }
-  #focusCard.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-  #focusCard b { color: #8fc4ff; font-size: 14px; }
-  /* v20: kart başlığı (tür rozeti, daralt, kapat) */
-  .fcHead { display: flex; align-items: center; gap: 8px; }
+  /* Alt orta: zaman */
+  #toolbar { bottom: var(--gap); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; z-index: 3; }
+  #toolbar button { width: 38px; height: 34px; padding: 0; font-size: 17px; line-height: 1; }
+  #tsView { width: 112px; height: 34px; text-align: center; font-size: 15px; }
+  #iDate { padding: 0 10px 0 8px; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 142px; text-align: center; }
+
+  /* Üst orta: olaylar (bir süre sonra kaybolur) */
+  #iEvent { position: absolute; left: 50%; transform: translateX(-50%); top: 68px; width: 440px; max-width: calc(100vw - 2 * var(--gap)); text-align: center; line-height: 1.5; pointer-events: none; text-shadow: 0 1px 4px #000, 0 0 12px #000; transition: opacity .8s; z-index: 2; }
+  #iEvent.idle { opacity: 0; }
+  #iEvent .evOld { opacity: .5; font-size: 12.5px; }
+
+  /* Sağ alt: kafesin renk anahtarı */
+  #legend { position: absolute; right: var(--gap); bottom: var(--gap); width: 264px; pointer-events: none; color: var(--soft); font-size: 12.5px; text-shadow: 0 1px 3px #000; z-index: 1; }
+  #legend i { display: block; height: 5px; border-radius: 3px; margin: 5px 0; background: linear-gradient(90deg, #3d7dff, #b89aa8 45%, #ffa640); }
+  #legend div { display: flex; justify-content: space-between; }
+
+  /* Sağ: seçilen cisim */
+  #focusCard { right: var(--gap); top: var(--gap); width: 300px; padding: 16px; max-height: calc(100vh - 92px); overflow-y: auto; display: none; z-index: 3; }
+  #focusCard.show { display: block; }
+  .fcHead { display: flex; align-items: baseline; gap: 8px; }
+  #fcName { font-size: 22px; font-weight: 600; line-height: 1.15; }
+  .fcBadge { color: var(--deep); font-size: 13px; }
   .fcSp { flex: 1; }
-  .fcBadge { font-size: 11px; color: #cfe0ff; background: rgba(77,163,255,0.14); border: 1px solid rgba(77,163,255,0.35); border-radius: 10px; padding: 0 8px; }
-  .fcIcon { padding: 0 7px; font-size: 13px; line-height: 20px; min-width: 24px; }
-  #focusCard.compact .fcGrid { display: none; }
-  #focusCard.compact #fcCollapse { transform: rotate(-90deg); }
-  .seg { display: flex; gap: 4px; flex: 1; flex-wrap: nowrap; }
-  .seg button { flex: 1 1 auto; padding: 3px 5px; font-size: 11.5px; white-space: nowrap; }
-  .seg button.active, .seg button:disabled { opacity: 1; border-color: #4da3ff; background: #1d3a66; color: #fff; cursor: default; }
-  #fcEdit input:disabled { opacity: 0.4; }
-  /* sol panel başlığa tıklayınca daralır */
-  #ui h1 { cursor: pointer; user-select: none; }
-  #ui h1::after { content: " ▾"; font-size: 11px; color: #7f96b8; }
-  #ui.collapsed h1::after { content: " ▸"; }
-  #ui.collapsed > :not(h1) { display: none; }
-  /* üzerine gelinen cismin adı */
-  #hoverTip { position: fixed; pointer-events: none; z-index: 20; font: 12px "Segoe UI", system-ui, sans-serif; color: #e8f0ff; background: rgba(10,18,36,0.9); border: 1px solid rgba(77,163,255,0.45); border-radius: 6px; padding: 2px 8px; opacity: 0; transition: opacity .12s; }
+  .fcIcon { background: none; border-color: transparent; color: var(--soft); padding: 2px 8px; align-self: flex-start; }
+  #fcMassEdit { accent-color: var(--deep); }
+  #fcEdit input:disabled { opacity: .4; }
+  .fcGrid { display: grid; margin-top: 4px; font-size: 13px; }
+  .fcGrid > span { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(42, 54, 88, .6); color: var(--soft); }
+  .fcGrid em { font-style: normal; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+  #fcCollapse { width: 100%; margin-top: 12px; }
+  #focusCard .fcGrid, #fcCollapse .less { display: none; }
+  #focusCard.full .fcGrid { display: grid; }
+  #focusCard.full #fcCollapse .less { display: inline; }
+  #focusCard.full #fcCollapse .more { display: none; }
+
+  #swapModal { position: fixed; inset: 0; display: none; z-index: 60; background: rgba(2, 5, 12, .65); align-items: center; justify-content: center; }
+  #swapModal.open { display: flex; }
+  #swapModal .box { position: static; width: 330px; padding: 18px; }
+  #swapModal h2 { font-size: 18px; font-weight: 600; }
+
+  #hoverTip { position: fixed; pointer-events: none; z-index: 20; font-size: 13px; background: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; opacity: 0; transition: opacity .12s; white-space: nowrap; }
   #hoverTip.show { opacity: 1; }
-  .fcGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; margin-top: 6px; }
-  .fcGrid em { color: #8fc4ff; font-style: normal; }
-  #fcEdit { margin-top: 6px; border-top: 1px solid rgba(90,140,220,0.25); padding-top: 4px; }
-  #fcEdit .row { margin: 3px 0; }
-  #fcEdit .val { width: 52px; }
-  .valedit {
-    width: 58px; text-align: right; background: #101c33; color: #8fc4ff;
-    border: 1px solid #3a6db5; border-radius: 5px; padding: 2px 4px;
-    font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums;
-  }
-  .valedit:focus { outline: none; border-color: #e07a3f; background: #16263f; }
-  .uunit { width: 32px; font-size: 10.5px; color: #7f96b8; }
-  /* yan panellerdeki yazılabilir değer kutuları */
-  .valbox {
-    width: 78px; text-align: right; background: #101c33; color: #8fc4ff;
-    border: 1px solid #3a6db5; border-radius: 5px; padding: 2px 5px;
-    font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums;
-  }
-  .valbox:focus { outline: none; border-color: #e07a3f; background: #16263f; }
-  button.danger { background: #6e1a1a; border-color: #c24444; }
-  button.danger:hover { background: #8f2424; }
-  #info b { color: #8fc4ff; }
 
-  #help { flex: 0 1 auto; min-height: 44px; overflow-y: auto; }
-  #dilation { margin-top: auto; flex-shrink: 0; max-height: 52vh; overflow-y: auto; }
-  #help h2, #dilation h2 { font-size: 14px; color: #8fc4ff; cursor: pointer; }
-  #help h2::before, #dilation h2::before { content: "▸ "; }
-  #help.open h2::before, #dilation.open h2::before { content: "▾ "; }
-  #help .body, #dilation .body {
-    display: block; overflow: hidden; max-height: 0; opacity: 0; margin-top: 0;
-    font-size: 12px; line-height: 1.6; color: #a9c0e0;
-    transition: max-height .4s ease, opacity .3s ease, margin-top .3s ease;
+  @media (max-width: 1080px) {
+    #legend { display: none; }
+    #iEvent { top: auto; bottom: 68px; left: 64%; width: 340px; }
+    #view { left: auto; right: var(--gap); transform: none; }
+    #focusCard { top: 66px; max-height: calc(100vh - 146px); }
   }
-  #help.open .body { max-height: 62vh; opacity: 1; margin-top: 8px; }
-  #dilation.open .body { max-height: 56vh; opacity: 1; margin-top: 8px; }
-  #help .body p { margin-bottom: 8px; }
-  #help .body em { color: #ffd9a8; font-style: normal; }
-
-  #dilation table { width: 100%; border-collapse: collapse; margin-top: 2px; }
-  #dilation td, #dilation th { padding: 2px 4px; text-align: left; font-size: 12px; border-bottom: 1px solid rgba(90,140,220,0.2); }
-  #dilation th { color: #8fc4ff; font-weight: 600; }
-  #dilation .note { font-size: 11px; color: #7f96b8; margin-top: 6px; line-height: 1.5; }
+  @media (max-width: 720px) {
+    #rail { right: var(--gap); width: auto; flex-direction: row; overflow-x: auto; }
+    #rail button { min-width: 62px; }
+    #rail hr { display: none; }
+    #view { top: 104px; left: var(--gap); }
+    #view select { flex: 1; min-width: 0; }
+    .drawer, #help { left: var(--gap); right: var(--gap); width: auto; top: 104px; max-height: calc(100vh - 174px); z-index: 6; }
+    #focusCard { left: var(--gap); width: auto; top: auto; bottom: 66px; max-height: 42vh; }
+    #iDate { display: none; }
+    #iEvent { top: 160px; bottom: auto; left: 50%; }
+  }
+  @media (max-height: 620px) { #rail button { padding: 4px 2px; } #rail svg.ic { width: 18px; height: 18px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 
-<div id="ui" class="panel">
-  <h1>Güneş Sistemi Uzay-Zaman Simülasyonu</h1>
-  <div class="sub">Genel Görelilik — Güneş'ten Kuiper Kuşağı'na</div>
+<div id="rail" class="panel">
+  <button id="creatorToggle" title="Yeni bir gezegen, yıldız ya da kara delik ekle"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="13" r="7"/><path d="M19 3v6M16 6h6"/></svg><span>Cisim ekle</span></button>
+  <button id="tbMeteor" title="Fare ile meteor at (cisme ya da boşluğa)"><svg class="ic" viewBox="0 0 24 24"><circle cx="8" cy="16" r="4.5"/><path d="M12 11l8-8M14.500 15l6-6M9 9.500l6-6"/></svg><span>Meteor at</span></button>
+  <button id="tbLight" title="Fare ile ışık demeti gönder"><svg class="ic" viewBox="0 0 24 24"><path d="M2 7c8 0 11 1 20 6M2 12c7 0 11 1 20 8M2 17c5 0 8 1 12 5"/><circle cx="17" cy="5" r="2.500"/></svg><span>Işık gönder</span></button>
+  <button id="tbStorm" title="Güneş fırtınası (koronal kütle atımı) başlat"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5a10 10 0 0 1 0 14M9 4c3 5 3 11 0 16M15 3c4 6 4 12 0 18"/></svg><span>Güneş fırtınası</span></button>
+  <hr>
+  <button id="uiToggle" title="Kafes, zaman ve meteor ayarları"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg><span>Ayarlar</span></button>
+  <button id="dilToggle" title="Saat farkları ve ölçümler"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></svg><span>Ölçümler</span></button>
+  <button id="helpToggle" title="Bu simülasyon ne gösteriyor?"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M9.700 9.500a2.400 2.400 0 1 1 3.300 2.200c-.7.300-1 .8-1 1.600M12 16.400v.1"/></svg><span>Yardım</span></button>
+</div>
 
-  <div class="row"><label>Zaman hızı</label><input type="range" id="timeScale" min="0" max="64" step="0.05" value="1"><input class="valbox" id="timeScaleV" title="Yazılabilir: ör. 3 gün, 5 saat, 2 ay" spellcheck="false"></div>
-  <div class="row"><label>Bükülme şiddeti</label><input type="range" id="warp" min="0" max="3" step="0.05" value="1"><input class="valbox" id="warpV" title="Yazıp Enter" spellcheck="false"></div>
-  <div class="row"><label>Gezegen kuyusu abartması</label><input type="range" id="massEx" min="0" max="5" step="0.05" value="2"><input class="valbox" id="massExV" title="1× = gerçek kütle oranı — yazıp Enter" spellcheck="false"></div>
-  <div class="row"><label>Meteor hızı</label><input type="range" id="meteorSpeed" min="4" max="24" step="0.5" value="12"><input class="valbox" id="meteorSpeedV" title="km/s — yazıp Enter" spellcheck="false"></div>
-  <div class="row"><label>Meteor kütlesi</label><input type="range" id="meteorMass" min="1" max="60" step="1" value="15"><input class="valbox" id="meteorMassV" title="Dünya kütlesi (⊕) — yazıp Enter" spellcheck="false"></div>
+<div id="view" class="panel">
+  <label for="focusSel">Bakılan cisim</label>
+  <select id="focusSel"></select>
+  <button id="resetCam" title="Tüm sistemi göster (R)">Tüm sistem</button>
+</div>
 
+<div id="ui" class="panel drawer">
+  <h1>Ayarlar</h1><button class="close" title="Kapat">✕</button>
+  <div class="row"><label for="warp">Bükülme şiddeti</label><input type="range" id="warp" min="0" max="3" step="0.05" value="1"><input class="valbox" id="warpV" title="Yazıp Enter" spellcheck="false"></div>
+  <div class="row"><label for="massEx">Küçük cisimleri büyüt</label><input type="range" id="massEx" min="0" max="5" step="0.05" value="2.5"><input class="valbox" id="massExV" title="1× = gerçek kütle oranı — yazıp Enter" spellcheck="false"></div>
+  <div class="row"><label for="timeScale">Zaman hızı</label><input type="range" id="timeScale" min="0" max="64" step="0.05" value="1"><input class="valbox" id="timeScaleV" title="Yazılabilir: ör. 3 gün, 5 saat, 2 ay" spellcheck="false"></div>
   <div class="checks">
-    <label><input type="checkbox" id="showLattice" checked> Uzay-zaman kafesi</label>
-    <label><input type="checkbox" id="showMag" checked> Manyetosferler</label>
-    <label><input type="checkbox" id="showTrails" checked> Yörünge izleri</label>
-    <label><input type="checkbox" id="showLabels" checked> Etiketler</label>
+    <label><input type="checkbox" id="showLattice" checked> <span>Uzay-zaman kafesi</span></label>
+    <label><input type="checkbox" id="showTrails" checked> <span>Yörünge izleri</span></label>
+    <label><input type="checkbox" id="showLabels" checked> <span>Etiketler</span></label>
+    <label><input type="checkbox" id="showMag" checked> <span>Manyetosferler</span></label>
   </div>
-
-  <div class="row"><label>🎥 Odak</label><select id="focusSel"></select></div>
-  <div class="btns">
-    <button id="resetCam">🎥 Kamera</button>
-    <button id="resetSim">🔄 Sıfırla</button>
-  </div>
-  <div class="hint">Kısayollar: Boşluk = duraklat · M = meteor · L = ışık · R = kamera · F / ⇧F = sonraki / önceki cisim · Esc = odağı bırak<br>İpucu: bir gezegene tıklayın (yakınına tıklamak da yeter) — kamera onu izler. Başlığa tıklayınca bu panel daralır.</div>
+  <h3>Meteor</h3>
+  <div class="row"><label for="meteorSpeed">Hız</label><input type="range" id="meteorSpeed" min="4" max="24" step="0.5" value="12"><input class="valbox" id="meteorSpeedV" title="km/s — yazıp Enter" spellcheck="false"></div>
+  <div class="row"><label for="meteorMass">Kütle</label><input type="range" id="meteorMass" min="1" max="60" step="1" value="15"><input class="valbox" id="meteorMassV" title="Dünya kütlesi (⊕) — yazıp Enter" spellcheck="false"></div>
+  <h3>Kısayollar</h3>
+  <table class="facts">
+    <tr><td>Duraklat</td><td>Boşluk</td></tr>
+    <tr><td>Rastgele meteor</td><td>M</td></tr>
+    <tr><td>Işık demeti</td><td>L</td></tr>
+    <tr><td>Tüm sistem</td><td>R</td></tr>
+    <tr><td>Sonraki / önceki cisim</td><td>F / Shift+F</td></tr>
+    <tr><td>Seçimi bırak</td><td>Esc</td></tr>
+  </table>
+  <div class="btns"><button id="resetSim" class="danger">Simülasyonu sıfırla</button></div>
 </div>
 
-<div id="toolbar" class="panel">
-  <button id="creatorToggle" title="Cisim Oluştur paneli">➕</button>
-  <button id="tbMeteor" title="Fare ile meteor at (cisme ya da boşluğa)">☄</button>
-  <button id="tbLight" title="Fare ile ışık demeti gönder">💡</button>
-  <button id="tbStorm" title="Güneş fırtınası (koronal kütle atımı) başlat">🌩</button>
-  <span class="tbSep"></span>
-  <button id="pauseBtn" title="Duraklat / Devam">⏸</button>
-  <span class="tbSep"></span>
-  <button id="tbSlower" title="Zamanı yarıya indir (÷2)">−</button>
-  <input id="tsView" title="Zaman hızını yazın (ör. 3 gün, 5 saat, 2 ay)" spellcheck="false">
-  <button id="tbFaster" title="Zamanı iki katına çıkar (×2)">+</button>
-</div>
-
-<div id="creator" class="panel">
-  <h2>🧪 Cisim Oluştur <button id="creatorClose">✕</button></h2>
-  <div class="row"><label>İsim</label><input type="text" id="newName" maxlength="20" placeholder="(otomatik)"></div>
-  <div class="row"><label>Tür</label>
+<div id="creator" class="panel drawer">
+  <h2>Cisim ekle</h2><button id="creatorClose" class="close" title="Kapat">✕</button>
+  <div class="row"><label for="throwType">Tür</label>
     <select id="throwType">
-      <option value="meteor">☄ Meteor</option>
-      <option value="isik">💡 Işık demeti</option>
-      <option value="gezegen" selected>🪐 Gezegen</option>
-      <option value="uydu">🌑 Uydu / küçük cisim</option>
-      <option value="yildiz">⭐ Yıldız</option>
-      <option value="karadelik">⚫ Kara delik</option>
+      <option value="gezegen" selected>Gezegen</option>
+      <option value="yildiz">Yıldız</option>
+      <option value="karadelik">Kara delik</option>
+      <option value="uydu">Küçük cisim</option>
+      <option value="meteor">Meteor</option>
+      <option value="isik">Işık demeti</option>
     </select>
   </div>
-  <div class="row"><label>⚙ Kütle</label><input type="range" id="newMass" min="0" max="100" step="0.5" value="40"><input class="valbox" id="newMassV" title="Dünya kütlesi (⊕) — yazıp Enter" spellcheck="false"></div>
-  <div class="row"><label>⚙ Boyut</label><input type="range" id="newSize" min="0.05" max="120" step="0.05" value="4.8"><input class="valbox" id="newSizeV" title="km — yazıp Enter" spellcheck="false"></div>
-  <div class="row"><label>⚙ Hız (dairesel %)</label><input type="range" id="newSpeedPct" min="30" max="150" step="1" value="100"><input class="valbox" id="newSpeedPctV" title="% — yazıp Enter" spellcheck="false"></div>
-  <div class="row"><label>📍 Ekleme yarıçapı</label><input type="range" id="addRadius" min="250" max="3400" step="10" value="900"><input class="valbox" id="addRadiusV" title="km — yazıp Enter" spellcheck="false"></div>
-  <div class="row"><label>🖱 Fare modu</label>
-    <div class="seg">
-      <button id="aimNone" class="active">Kapalı</button>
-      <button id="aimOn">🎯</button>
-      <button id="placeOn">📍</button>
-    </div>
+  <div class="row"><label for="newName">İsim</label><input type="text" id="newName" maxlength="20" placeholder="(otomatik)"></div>
+  <div class="row"><label for="newMass">Kütle</label><input type="range" id="newMass" min="0" max="100" step="0.5" value="40"><input class="valbox" id="newMassV" title="Dünya kütlesi (⊕) — yazıp Enter" spellcheck="false"></div>
+  <div class="row"><label for="newSize">Boyut</label><input type="range" id="newSize" min="0.05" max="120" step="0.05" value="4.8"><input class="valbox" id="newSizeV" title="km — yazıp Enter" spellcheck="false"></div>
+  <div class="row"><label for="newSpeedPct">Hız (dairesel hızın %'si)</label><input type="range" id="newSpeedPct" min="30" max="150" step="1" value="100"><input class="valbox" id="newSpeedPctV" title="% — yazıp Enter" spellcheck="false"></div>
+  <div class="row"><label for="addRadius">Yörünge yarıçapı</label><input type="range" id="addRadius" min="250" max="3400" step="10" value="900"><input class="valbox" id="addRadiusV" title="km — yazıp Enter" spellcheck="false"></div>
+  <div class="btns"><button id="addOrbit" class="primary">Yörüngeye ekle</button></div>
+  <h3>Fareyle ekle</h3>
+  <div class="seg" style="margin-top:10px">
+    <button id="aimNone" class="active">Kapalı</button>
+    <button id="placeOn" title="Tıkladığınız noktaya koyar; öngörülen yörünge canlı çizilir">Yerleştir</button>
+    <button id="aimOn" title="Tıkladığınız yöne fırlatır">Fırlat</button>
   </div>
-  <div class="btns">
-    <button id="addOrbit">➕ Yörüngeye Ekle</button>
-  </div>
-  <div class="hint">🎯 = tıklanan yöne fırlat · 📍 = tıklanan noktaya koy (öngörülen yörünge canlı çizilir; kaçış hızında işaret kırmızı olur)</div>
+  <div class="hint">Yerleştirirken öngörülen yörünge çizilir. İşaret kırmızıysa cisim kaçacak kadar hızlıdır.</div>
 </div>
 
-<div id="swapModal">
-  <div class="box panel">
-    <h2 id="swapTitle">Yerine ne koyalım?</h2>
-    <div class="row"><label>Tür</label>
-      <select id="swapType">
-        <option value="gezegen" selected>🪐 Gezegen</option>
-        <option value="uydu">🌑 Küçük cisim</option>
-        <option value="yildiz">⭐ Yıldız</option>
-        <option value="karadelik">⚫ Kara delik</option>
-        <option value="meteor">☄ Meteor</option>
-      </select>
-    </div>
-    <div class="row"><label>İsim</label><input type="text" id="swapName" maxlength="20" placeholder="(otomatik)"></div>
-    <div class="row"><label>Kütle</label><input type="range" id="swapMass" min="0" max="100" step="0.5"><input class="valbox" id="swapMassV" title="Dünya kütlesi (⊕) — yazıp Enter" spellcheck="false"></div>
-    <div class="row"><label>Boyut</label><input type="range" id="swapSize" min="0.05" max="120" step="0.05"><input class="valbox" id="swapSizeV" title="km — yazıp Enter" spellcheck="false"></div>
-    <div class="btns">
-      <button id="swapConfirm" class="primary">🔁 Değiştir</button>
-      <button id="swapCancel">Vazgeç</button>
-    </div>
+<div id="dilation" class="panel drawer">
+  <h2>Ölçümler</h2><button class="close" title="Kapat">✕</button>
+  <table class="facts" id="info">
+    <tr><td>Geçen süre</td><td id="iTime">0 saat</td></tr>
+    <tr><td>Merkür'ün devinimi</td><td id="iPrec">ölçülüyor…</td></tr>
+    <tr><td>Son yakın geçiş</td><td id="iPerigee">—</td></tr>
+    <tr><td>Meteor sayısı</td><td id="iMeteors">0</td></tr>
+    <tr><td>Kare hızı</td><td id="iFps">—</td></tr>
+  </table>
+  <h3>Saatler Dünya'ya göre ne kadar farklı işliyor?</h3>
+  <table id="dilTable" class="facts"></table>
+  <p class="hint"><span id="dilTauName">Odaktaki cisim</span> saatinin Dünya yüzeyine göre birikmiş farkı: <b id="dilTau">—</b></p>
+  <p class="hint">Kütleye yakın ve hızlı hareket eden saatler geri kalır. Işık hızı bilerek küçük seçildiği için farklar gerçekte olduğundan çok daha büyüktür.</p>
+</div>
+
+<div id="help" class="panel drawer">
+  <h2>Bu simülasyon ne gösteriyor?</h2><button class="close" title="Kapat">✕</button>
+  <div class="body">
+    <p><em>Uzay-zaman kafesi</em> Kütle uzayı aşağıya değil, her yönden kendine doğru büker. Kafesteki her adım, cetvelle ölçülen aynı gerçek uzunluktur. Kütlenin yakınında aynı aralığa daha çok cetvel sığar; çizgiler bu yüzden orada sıklaşır ve kütleye doğru kavis yapar. Hesap, Schwarzschild metriğinin uzay kısmıdır: dℓ² = dr²/(1 − r<sub>s</sub>/r) + r²dΩ², r<sub>s</sub> = 2GM/c².</p>
+    <p><em>Renkler</em> Mavi yerde zaman normal akar, kehribar yerde yavaşlar. Gezegenleri yörüngede tutan asıl etki zamanın bükülmesidir.</p>
+    <p><em>Kafes neyi takip eder?</em> Baktığınız cismi. Bir gezegene yaklaşınca kafesin gözleri küçülür ve o gezegenin kendi bükülmesi görünür. Sağdaki karttan kütlesini artırın, kafesin çöktüğünü görürsünüz.</p>
+    <p><em>Neler büyütüldü?</em> Güneş uzayı gerçekte yalnızca milyonda birkaç büker; bu gözle görülmez. Bükülmenin biçimi doğrudur, miktarı büyütülür. Kütle arttıkça bükülme her zaman artar, ama çok ağır cisimlerde büyütme yavaşlar. Küçük cisimler ayrıca büyütülür; Ayarlar'da 1× seçerseniz gerçek kütle oranı kullanılır.</p>
+    <p><em>Işığın bükülmesi</em> Güneş'in yanından geçen ışık, Newton'un öngördüğünün tam iki katı sapar (α = 4GM/c²b). 1919'da Eddington bunu ölçerek göreliliği doğruladı. Kara deliğin çok yakınından geçen ışık yakalanır.</p>
+    <p><em>Merkür'ün devinimi</em> Merkür'ün Güneş'e en yakın noktası her turda biraz kayar ve izi bir rozet çizer. Newton'un açıklayamadığı bu kayma gerçekte yüzyılda 43 yay saniyesidir; burada büyütülmüştür. Ölçümü Ölçümler panelindedir.</p>
+    <p><em>Kara delikler</em> Olay ufkunun boyutu kütleden hesaplanır, elle seçilemez. Ufku geçen her şey yutulur ve kara delik büyür. İki kara delik çarpışırsa birleşir, kütlenin yaklaşık %5'ine kadarı kütleçekim dalgası olarak yayılır.</p>
+    <p><em>Kütleçekim dalgaları</em> Çarpma ve yakın geçişlerden ışık hızıyla yayılır. Geçtiği yerde uzayı bir yönde gerer, dik yönde sıkıştırır.</p>
+    <p><em>Güneş fırtınası</em> Güneş'ten atılan madde bir gezegene ulaşınca manyetosferini sıkıştırır ve kutuplarda aurora parlatır. Dünya, Jüpiter ve Satürn'ün manyetik alan çizgileri çizilir.</p>
+    <p><em>Serbest deney</em> Güneş, gezegenler, aylar ve eklediğiniz her cisim birbirini gerçek kütle oranlarıyla çeker. Gezegenler çarpışıp parçalanabilir. İşler karışırsa Ayarlar'dan simülasyonu sıfırlayın.</p>
+    <p><em>Ölçek</em> Uzaklıklar, boyutlar ve ışık hızı görünürlük için değiştirilmiştir; kütle oranları gerçektir. Kartlardaki değerler SI birimlerine çevrilir.</p>
+    <p><em>Fare</em> Sol tuşla döndürün, tekerlekle yakınlaşın, sağ tuşla kaydırın. Bir cismi seçmek için yakınına tıklamak yeter.</p>
   </div>
 </div>
 
 <div id="focusCard" class="panel">
   <div class="fcHead">
-    <b id="fcName"></b><span id="fcKind" class="fcBadge"></span>
+    <span id="fcName"></span><span id="fcKind" class="fcBadge"></span>
     <span class="fcSp"></span>
-    <button id="fcCollapse" class="fcIcon" title="Ayrıntıları gizle/göster">▾</button>
-    <button id="fcClose" class="fcIcon" title="Odağı bırak (Esc)">✕</button>
-  </div>
-  <div class="fcGrid">
-    <span>Yörünge: <em id="fcOrbit"></em></span>
-    <span>Periyot: <em id="fcPeriod"></em></span>
-    <span>Hız: <em id="fcSpeed"></em></span>
-    <span>Kütle (sim): <em id="fcMass"></em></span>
-    <span>Yüzey çekimi: <em id="fcGrav"></em></span>
-    <span>Kaçış hızı: <em id="fcEsc"></em></span>
-    <span>Schwarzschild r: <em id="fcRs"></em></span>
-    <span>Saat: <em id="fcClock"></em></span>
-    <span style="grid-column: 1 / -1">Işık sapması (kenardan): <em id="fcDefl"></em></span>
+    <button id="fcClose" class="fcIcon" title="Seçimi bırak (Esc)">✕</button>
   </div>
   <div id="fcEdit">
-    <div class="row"><label>⚙ Kütle</label><input type="range" id="fcMassEdit" min="0" max="100" step="0.25"><input class="valedit" id="fcMassEditV" title="Dünya kütlesi — yazıp Enter'a basın"><span class="uunit">⊕</span></div>
-    <div class="row" id="fcSpeedRow"><label>⚙ Hız</label><input type="range" id="fcSpeedEdit" min="0" max="40" step="0.2"><input class="valedit" id="fcSpeedEditV" title="km/s — yazıp Enter'a basın"><span class="uunit">km/s</span></div>
-    <div class="row" id="fcSizeRow"><label>⚙ Boyut</label><input type="range" id="fcSizeEdit" min="0.02" max="120" step="0.02"><input class="valedit" id="fcSizeEditV" title="km — yazıp Enter'a basın"><span class="uunit">km</span></div>
-    <div class="row"><label style="flex:0 0 auto">🧬 Dönüştür</label>
-      <div id="fcKinds" class="seg">
-        <button data-k="kayac" title="Kayaç gezegen">🪨 Kayaç</button>
-        <button data-k="gaz" title="Gaz devi">🪐 Gaz</button>
-        <button data-k="yildiz" title="Yıldız (hidrojen füzyonu)">⭐ Yıldız</button>
-        <button data-k="karadelik" title="Kara delik">⚫ Kara delik</button>
-      </div>
+    <div class="row"><label for="fcMassEdit">Kütle</label><input type="range" id="fcMassEdit" min="0" max="100" step="0.25"><span class="unitbox"><input class="valedit" id="fcMassEditV" title="Dünya kütlesi — yazıp Enter'a basın"><span class="uunit">⊕</span></span></div>
+    <div class="row" id="fcSpeedRow"><label for="fcSpeedEdit">Hız</label><input type="range" id="fcSpeedEdit" min="0" max="40" step="0.2"><span class="unitbox"><input class="valedit" id="fcSpeedEditV" title="km/s — yazıp Enter'a basın"><span class="uunit">km/s</span></span></div>
+    <div class="row" id="fcSizeRow"><label for="fcSizeEdit">Boyut</label><input type="range" id="fcSizeEdit" min="0.02" max="120" step="0.02"><span class="unitbox"><input class="valedit" id="fcSizeEditV" title="km — yazıp Enter'a basın"><span class="uunit">km</span></span></div>
+    <div id="fcKinds" class="seg">
+      <button data-k="kayac" title="Kayaç gezegene dönüştür">Kayaç</button>
+      <button data-k="gaz" title="Gaz devine dönüştür">Gaz</button>
+      <button data-k="yildiz" title="Yıldıza dönüştür">Yıldız</button>
+      <button data-k="karadelik" title="Kara deliğe dönüştür">Kara delik</button>
     </div>
   </div>
-  <div class="btns" style="margin-top:8px">
-    <button id="swapBody">🔁 Seçili Türle Değiştir</button>
-    <button id="fcDrop" class="danger">🔥 Güneş'e Düşür</button>
+  <button id="fcCollapse"><span class="more">Ayrıntıları göster</span><span class="less">Ayrıntıları gizle</span></button>
+  <div class="fcGrid">
+    <span>Yörünge <em id="fcOrbit"></em></span>
+    <span>Periyot <em id="fcPeriod"></em></span>
+    <span>Hız <em id="fcSpeed"></em></span>
+    <span>Kütle <em id="fcMass"></em></span>
+    <span>Yüzey çekimi <em id="fcGrav"></em></span>
+    <span>Kaçış hızı <em id="fcEsc"></em></span>
+    <span>Schwarzschild yarıçapı <em id="fcRs"></em></span>
+    <span>Saat <em id="fcClock"></em></span>
+    <span>Işık sapması <em id="fcDefl"></em></span>
+  </div>
+  <div class="btns">
+    <button id="swapBody">Başka cisimle değiştir</button>
+    <button id="fcDrop" class="danger">Güneş'e düşür</button>
   </div>
 </div>
 
-<div id="leftBottom">
-<div id="info" class="panel">
-  <b>Tarih:</b> <span id="iDate">01.01.2026 00:00</span><br>
-  <b>Sim. zamanı:</b> <span id="iTime">0 saat</span> &nbsp;·&nbsp; <b>FPS:</b> <span id="iFps">—</span><br>
-  <b>Meteor sayısı:</b> <span id="iMeteors">0</span><br>
-  <b>Son yakın geçiş:</b> <span id="iPerigee">—</span><br>
-  <b>Merkür devinimi:</b> <span id="iPrec">ölçülüyor…</span><br>
-  <b>Olay:</b> <span id="iEvent">bekleniyor…</span>
-</div>
+<div id="iEvent"></div>
+
+<div id="toolbar" class="panel">
+  <button id="pauseBtn" title="Duraklat / Devam">⏸</button>
+  <button id="tbSlower" title="Zamanı yarıya indir (÷2)">−</button>
+  <input type="text" id="tsView" title="Zaman hızını yazın (ör. 3 gün, 5 saat, 2 ay)" spellcheck="false">
+  <button id="tbFaster" title="Zamanı iki katına çıkar (×2)">+</button>
+  <span id="iDate">01.01.2026 00:00</span>
 </div>
 
-<div id="rightCol">
-<div id="help" class="panel">
-  <h2>Bu simülasyon ne gösteriyor?</h2>
-  <div class="body">
-    <p><em>Uzay-zaman kafesi:</em> Kütle uzayı <em>aşağıya</em> değil, her yönden kendine doğru büker. Kafes, Genel Görelilik'in Schwarzschild çözümünden hesaplanır: dℓ² = dr²/(1 − r<sub>s</sub>/r) + r²dΩ², r<sub>s</sub> = 2GM/c². Çizgiler arasındaki her adım, cetvelle ölçülen <em>aynı gerçek uzunluktur</em>. Kütlenin yakınında aynı aralığa daha çok cetvel sığar; bu yüzden çizgiler orada sıklaşır (radyal oran √(1 − r<sub>s</sub>/r)) ve kütleye doğru kavis yapar. Çizgiler hiçbir zaman kesişmez. Parlaklık bükülmenin <em>zaman</em> kısmıdır: parlak yerde saatler yavaş işler. Gezegenleri yörüngede tutan asıl etki budur; uzayın bükülmesi ise ışığın sapmasının yarısını verir.</p>
-    <p><em>Neler abartılı?</em> Gerçekte Güneş uzayı yalnızca milyonda birkaç büker, gözle görülmez. Biçim ve kütle oranları doğrudur, ama sapma büyütülerek çizilir ("Bükülme şiddeti"). Gezegenler ayrıca <em>Gezegen kuyusu abartması</em> ile büyütülür (1× = gerçek oran; Jüpiter Güneş'in ~1/1000'i). Birbirine çok yakın ağır cisimlerde toplam yaklaşıktır.</p>
-    <p><em>Merkür'ün enberi devinimi:</em> Merkür eliptik yörüngede sayısal olarak izlenir ve ivmesine GR'nin 1PN düzeltmesi eklenmiştir: yörüngenin Güneş'e en yakın noktası (enberi) her turda biraz kayar ve pembe iz bir <em>rozet deseni</em> çizer. Newton kuramının açıklayamadığı bu kayma (gerçekte yüzyılda 43 yay-saniyesi) GR'nin ilk büyük zaferiydi. Kayma miktarı sol alttaki panelde ölçülür; görülebilirlik için abartılmıştır.</p>
-    <p><em>Meteor:</em> Rastgele bir hedefe (Güneş ya da bir gezegen) öngörülü atışla meteor fırlatılır. Yörüngesi bükülmüş uzay-zamanda sapar: çarpabilir, yakalanabilir ya da sapan etkisiyle savrulabilir — Jüpiter'in derin kuyusu güçlü savurmalar için idealdir. Ağır meteorlar Dünya çevresindeki <em>uyduların yörüngesini fiilen saptırır</em>; "Uyduları Sıfırla" bozulan takımyıldızı geri getirir.</p>
-    <p><em>Işık bükülmesi:</em> "Işık Demeti", Güneş'in yanından geçen paralel fotonlar gönderir — 1919 Eddington deneyinin kendisi. GR'ye göre ışık, Newton'un öngördüğünün <em>tam 2 katı</em> sapar (zayıf alanda α = 4GM/c²b); yakın ışın çok, uzak ışın az bükülür (kütleçekimsel merceklenme). Yol, Schwarzschild jeodeziğinin kesin eğriliğiyle hesaplanır: kara deliğin 2.6 r<sub>s</sub> yakınına giren ışık yakalanır. Görülebilirlik için c kasıtlı küçük seçilmiştir.</p>
-<p><em>Manyetosferler ve güneş fırtınaları:</em> Dünya, Jüpiter ve Satürn'ün dipol manyetik alan çizgileri çizilir (r = L·cos²λ): güneş rüzgârı gündüz tarafını sıkıştırır, gece tarafını <em>manyeto-kuyruk</em> olarak uzatır. Güneş ara ara <em>koronal kütle atımı</em> (CME) fırlatır — parlayan bulut bir gezegenin manyetosferine ulaşırsa jeomanyetik fırtına başlar: alan çizgileri sıkışıp parlar, kutuplarda yeşil/mor <em>auroralar</em> belirir. "Manyetosferler" anahtarıyla açılıp kapanır.</p>
-    <p><em>Çarpmanın cisme etkisi:</em> Meteor çarpan gezegen artık değişir: kütlesi artar (uzay-zaman kuyusu derinleşir), momentum tepmesi alır (yörüngesi ölçülebilir sapar) ve çarpma bölgesi bir süre <em>közlenmiş</em> görünür.</p>
-    <p><em>Kütleçekim dalgaları:</em> Yakın geçiş ve çarpmalarda kaynaktan ışık hızında halka şeklinde yayılır. Gerçek kütleçekim dalgaları gibi <em>enine</em>dir: geçtiği bölgeyi yayılma yönüne dik eksende dönüşümlü olarak gerer ve sıkıştırır (yerdeğiştirme konumla orantılı, h·y/2). Genlik uzaklıkla 1/r azalır.</p>
-    <p><em>Manyetosferler:</em> Dünya, Jüpiter ve Satürn'ün çevresindeki yeşil çizgiler dipol manyetik alan çizgileridir (r = L·R·cos²λ). Güneş rüzgârı gündüz tarafını sıkıştırır, gece tarafını uzun bir <em>manyeto-kuyruk</em> olarak uzatır — gerçekteki gibi. "Manyetosferler" onay kutusuyla kapatılabilir.</p>
-    <p><em>Güneş fırtınaları:</em> Araç çubuğundaki 🌩 düğmesi (ya da rastgele aralıklarla kendiliğinden) bir <em>koronal kütle atımı</em> fırlatır. CME bir gezegene ulaşınca manyetosfer sıkışır, kutuplarda <em>auroralar</em> parlar ve alan çizgileri güçlenir — jeomanyetik fırtına.</p>
-    <p><em>Çarpmanın cisme etkisi:</em> Bir meteor gezegene çarptığında (parçalamaya yetmezse) fizik uygulanır: gezegen meteorun <em>kütlesini yutar</em> (kütle artar → uzay-zaman kuyusu derinleşir), meteorun momentumu gezegene <em>tepki hızı</em> verir (yörünge kayar) ve çarpma noktası <em>akkor ısınır</em>, zamanla soğur.</p>
-    <p><em>Çevrimdışı:</em> Uygulama tamamen yereldir — <code>index.html</code>'i çift tıklayarak sunucusuz açabilirsiniz (Three.js <code>lib/</code> içinde, tüm dokular prosedürel).</p>
-    <p><em>Zaman genişlemesi:</em> Sağ alttaki panel her cismin saatini Dünya yüzeyindeki saate kıyaslar (dτ/dt ≈ 1 + Φ/c² − v²/2c²). Güneş'e yakın ya da kendi kuyusu derin olan saatler (Güneş yüzeyi, Merkür, Jüpiter) geri kalır; dışarıdakiler ileri gider.</p>
-    <p><em>Doğal uydular:</em> Dünya'nın Ay'ının yanında Jüpiter'in dört Galilei uydusu (İo, Europa, Ganymede, Callisto) ve Satürn'ün Titan ile Enceladus'u kendi Kepler yörüngelerinde dolanır. Görmek için gezegene odaklanıp yakınlaşın — her uydu odak menüsünden de seçilebilir ve fizik kartında ebeveynine göre yörüngesi gösterilir.</p>
-    <p><em>Çarpışma ve patlama:</em> Fizik kartındaki "🔥 Güneş'e Düşür" düğmesi seçili gezegenin açısal momentumunu yok eder — gezegen Güneş'e dalar ve çarpışmada açığa çıkan enerji (½mv² + GMm/R) raporlanır: dev patlama, güneş parlaması, art arda kütleçekim dalgası halkaları ve kütleçekim altında uçan <em>enkaz bulutu</em> oluşur; gezegenin uyduları serbest kalıp güneş yörüngesinde başıboş cisimlere dönüşür. Ayrıca yeterince ağır bir meteor (kütlesi gezegeninkinin en az 2 katı) Merkür ya da Plüton gibi küçük gezegenleri <em>paramparça edebilir</em>. Güneş'e düşen kütle Güneş'e katılır. Dünya da aynı kurallara uyar: yok olursa saatler uzak gözlemciye göre gösterilir.</p>
-    <p><em>SI birimleri:</em> Tüm nicelikler SI'ya çevrilir; çapa Dünya'dır: 30 sim-kütle = 5.97×10²⁴ kg, Dünya yörüngesi = 1 AU, Dünya yılı = 1 yıl. Bu çapayla Dünya'nın yörünge hızı kendiliğinden gerçek değerine oturur (~29.8 km/s). Birimler büyüdükçe otomatik değişir (m → km, s → gün → yıl, ×10ⁿ gösterimi). Notlar: cisim <em>boyutları</em> görsel olarak devasa büyütüldüğü için yüzey çekimi/kaçış hızı gibi yüzey nicelikleri gerçekten küçük çıkar; sim Güneş'i ~667 Dünya kütlesindedir (gerçekte 333.000) — G=1 oyuncak sisteminin dürüst sonuçları.</p>
-    <p><em>Etkileşimli kuşaklar:</em> Asteroit ve Kuiper kuşağındaki 7400 parçacık artık gerçek test parçacığıdır: Güneş'in ve tüm gezegen/yıldız/kara deliklerin çekimini hisseder, çarparsa yutulur. Kuşağın içine bir kara delik yerleştirin — etrafında boşluk açar ve parçacık akıntıları oluşturur (kütlesizdirler: kimseyi çekmezler).</p>
-    <p><em>Hedefe atış:</em> 🎯 modunda tıkladığınız şey bir <em>cisimse</em> meteor/ışın öngörülü atışla ona gönderilir; boş ekliptik noktasıysa tam o noktaya nişan alınır.</p>
-    <p><em>Kuşaklar ve Plüton:</em> Mars ile Jüpiter arasındaki <em>asteroit kuşağı</em> ve Neptün ötesindeki <em>Kuiper Kuşağı</em> binlerce parçacıkla temsil edilir; Kepler hızlarıyla döner. Kuşağın en ünlü sakini <em>Plüton</em>, gerçekte olduğu gibi 17° eğik bir yörüngede dolanır — ekliptik düzlemin altına inip üstüne çıktığını yandan bakınca görebilirsiniz.</p>
-    <p><em>Odak ve seçim:</em> Bir gezegene <em>tıklayın</em> ya da "Odak" menüsünden seçin — kamera cismi izler, sol altta yörünge, periyot, hız, yüzey çekimi, kaçış hızı, Schwarzschild yarıçapı ve saat farkını gösteren fizik kartı açılır. İzlerken fareyle döndürüp yakınlaşabilirsiniz; Esc odağı bırakır. Karttaki "🔁 Seçili Türle Değiştir" düğmesi odaklanılan cismi — <em>Güneş dahil</em> — oluşturma panelinde seçili tür ve özelliklerle değiştirir: Güneş değiştirilirse merkezi kütle kalkar ve tüm sistem yeni cismin çekimine göre savrulur.</p>
-    <p><em>Tam fizik (sandbox):</em> Hiçbir yapay kısıt yok — Güneş, tüm gezegenler, eklenen her cisim ve meteorlar <em>her an birbirini tam kuvvetle çeker</em> (simetrik hız-Verlet N-cisim). Bunu mümkün kılan şey kütle oranlarının gerçekçiye çekilmesidir: Jüpiter/Güneş artık ~%0.5 (gerçekte %0.1; eski abartılı %20 oranında sistem kendini dağıtıyordu). Görsel kuyu derinlikleri hâlâ kasıtlı abartılıdır — dinamik ile görselleştirme ayrıdır. Gezegenler çarpışıp parçalanabilir, kara delikler yutabilir; kaos hâkim olursa "🔄 Sıfırla".</p>
-    <p><em>Cisim oluşturma paneli:</em> "🧪 Cisim Oluştur…" düğmesi ayrı bir panel açar (işiniz bitince ✕ ile kapanır): tür, kütle, boyut, hız yüzdesi ve ekleme yarıçapını seçin; 🎯 tıklanan yöne fırlatır, 📍 tıklanan noktaya öngörülen yörüngeyi çizerek yerleştirir.</p>
-        <p><em>Fare ile fırlatma:</em> "🧪 Cisim türü" menüsünden ne atacağınızı seçin (meteor, ışık, gezegen, uydu, yıldız, hatta kara delik), "🎯 Nişan"ı açın; imleç artıya döner ve tıkladığınız yöne kameradan fırlatılır. Fırlatılan her kütleli cisim N-cisim dansına katılır. Işık demetinin sapması GR ve Newton öngörüleriyle raporlanır. Esc modu kapatır.</p>
-    <p><em>Cisim yerleştirme:</em> Önce özellikleri seçin — "🧪 Cisim türü" (tür değişince varsayılan kütle/boyut yüklenir), "⚙ Yeni kütle / boyut" ve "⚙ Hız" (dairesel hızın yüzdesi: %100 çember, altı elips-içeri, üstü elips-dışarı, çok yüksekse kaçış). Sonra <em>📍 fare modunu</em> açın: imleç ekliptik düzlemde gezerken <em>öngörülen yörünge</em> canlı çizilir (kaçış hızındaysa işaret kırmızı olur); tıkladığınız noktaya cisim o hızla yerleştirilir. Alternatif: "📍 Ekleme yarıçapı" + "➕ Yörüngeye Ekle" rastgele açıyla aynı işi yapar; kara deliğin yarıçapı seçtiğiniz kütleden hesaplanır (r<sub>s</sub> = 2Gm/c²). "🔁 Odakla Değiştir" odaklanılan gezegeni seçili özelliklerde yeni cisimle değiştirir (aylar aktarılır).</p>
-    <p><em>Fizik parametrelerini düzenleme:</em> Bir cisme odaklanınca fizik kartında ⚙ kaydırıcıları belirir: <em>kütle</em> (kuyu derinliği, çekim, saat oranı ve çarpışma eşiği canlı değişir — Plüton'u Jüpiter'den ağır yapabilirsiniz), <em>hız</em> (yörünge hızını değiştirmek yörüngeyi eliptikleştirir ya da kaçırtır; bu cisim artık bekçi korumasız serbest dinamiktedir) ve <em>boyut</em>. Güneş, sistemin çapası olduğu için düzenlenemez.</p>
-    <p><em>Kara delik:</em> Yarıçapı gerçek olay ufkudur (r = 2Gm/c²). Yaklaşan meteor, gezegen ve ışık yutulur; her yutuşta kütlesi ve uzay-zaman kuyusu büyür. Güneş'e dalan kara delik onu yutar ve gezegenler kara deliğin çevresinde dolanmaya devam eder. İki kara delik çarpışınca <em>birleşir</em>: kütlenin ~%5'ine kadarı kütleçekim dalgası olarak yayılır (2015'te gözlenen GW150914 gibi).</p>
-    <p><em>Schwarzschild yarıçapı:</em> Fizik kartındaki bu değer, cismin tüm kütlesi o yarıçapa sıkıştırılsaydı kara delik olacağı sınırdır (r<sub>s</sub> = 2Gm/c²). Simülasyon birimlerinde Dünya için ~0.05 birim — gerçekte 9 mm!</p>
-    <p><em>Not:</em> Kütle, boyut, mesafe ve ışık hızı gerçek ölçekte değildir — görülebilirlik için sıkıştırılmış/abartılmıştır. Gezegen yörüngeleri Kepler hareketiyle, Merkür/uydular/meteorlar hız-Verlet entegrasyonuyla hesaplanır. Sim sabitleri: G=1, M<sub>☉</sub>=20000, c=200 (devinim için c=380).</p>
-    <p><em>Kontroller:</em> Fare sol tuş = döndür, tekerlek = yakınlaş, sağ tuş = kaydır. Dünya'daki uyduları görmek için Dünya'ya yakınlaşın.</p>
+<div id="legend"><span>Kafesin rengi: zamanın akışı</span><i></i><div><span>normal</span><span>yavaş</span></div></div>
+
+<div id="swapModal">
+  <div class="box panel">
+    <h2 id="swapTitle">Yerine ne koyalım?</h2>
+    <div class="row"><label for="swapType">Tür</label>
+      <select id="swapType">
+        <option value="gezegen" selected>Gezegen</option>
+        <option value="yildiz">Yıldız</option>
+        <option value="karadelik">Kara delik</option>
+        <option value="uydu">Küçük cisim</option>
+        <option value="meteor">Meteor</option>
+      </select>
+    </div>
+    <div class="row"><label for="swapName">İsim</label><input type="text" id="swapName" maxlength="20" placeholder="(otomatik)"></div>
+    <div class="row"><label for="swapMass">Kütle</label><input type="range" id="swapMass" min="0" max="100" step="0.5"><input class="valbox" id="swapMassV" title="Dünya kütlesi (⊕) — yazıp Enter" spellcheck="false"></div>
+    <div class="row"><label for="swapSize">Boyut</label><input type="range" id="swapSize" min="0.05" max="120" step="0.05"><input class="valbox" id="swapSizeV" title="km — yazıp Enter" spellcheck="false"></div>
+    <div class="btns">
+      <button id="swapCancel">Vazgeç</button>
+      <button id="swapConfirm" class="primary">Değiştir</button>
+    </div>
   </div>
 </div>
 
-<div id="dilation" class="panel open">
-  <h2>⏱ Göreli Zaman (zaman genişlemesi)</h2>
-  <div class="body">
-    <table id="dilTable"></table>
-    <p style="margin-top:6px"><span id="dilTauName">Odaktaki cisim</span> saatinin Dünya yüzeyine göre birikmiş farkı: <b id="dilTau">—</b></p>
-    <p class="note">Yüksekteki saat kütleçekim kuyusundan uzaklaştığı için <b>hızlı</b>, hızlı hareket eden saat ise <b>yavaş</b> işler. Gerçek GPS uyduları bu iki etkinin toplamı yüzünden günde ~38 µs ileri gider ve sürekli düzeltilir. Buradaki değerler, küçük seçilmiş c nedeniyle abartılıdır.</p>
-  </div>
-</div>
-</div>
-
-<script src="js/i18n.js?v=5"></script>
+<script src="js/i18n.js?v=6"></script>
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="js/main.js?v=52"></script>
+<script src="js/main.js?v=65"></script>
 </body>
 </html>

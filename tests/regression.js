@@ -84,7 +84,7 @@ function boot() {
 
   const sandbox = {
     document, console, Math: math, performance: { now: () => 0 },
-    requestAnimationFrame() {}, setTimeout() {}, setInterval() {},
+    requestAnimationFrame() {}, setTimeout() {}, clearTimeout() {}, setInterval() {},
     location: { reload() {}, protocol: "http:", href: "http://localhost/" },
     localStorage: { getItem: () => null, setItem() {} },
     Event: function (t) { this.type = t; },
@@ -553,19 +553,20 @@ test("fizik: çok yüksek zaman hızında yörüngeler bozulmaz", () => {
 });
 
 // --- Uzay-zaman kafesi: beklenen değerler metriğin sayısal integralinden ---
-// w(r) = ∫(√g_rr − 1)dr; yıldız içinde sabit yoğunluklu iç Schwarzschild çözümü
-function properExcess(r, rs, a) {
-  const N = 4000, inner = Math.min(r, a);
+// w(r) = ∫(√g_rr − 1)dr / r_s, gerçek Güneş kadar zayıf alanda (r_s/a = 4·10⁻⁶);
+// yıldız içinde sabit yoğunluklu iç Schwarzschild çözümü. x = r/a.
+function unitExcess(x) {
+  const N = 4000, e = 4e-6, inner = Math.min(x, 1);
   let sum = 0;
   for (let i = 0; i < N; i++) {
     const q = (i + 0.5) / N * inner;
-    sum += (1 / Math.sqrt(1 - rs * q * q / (a * a * a)) - 1) * inner / N;
+    sum += (1 / Math.sqrt(1 - e * q * q) - 1) * inner / N;
   }
-  if (r > a) for (let i = 0; i < N; i++) { // logaritmik adım
-    const L = Math.log(r / a), q = a * Math.exp((i + 0.5) / N * L);
-    sum += (1 / Math.sqrt(1 - rs / q) - 1) * q * L / N;
+  if (x > 1) for (let i = 0; i < N; i++) { // logaritmik adım
+    const L = Math.log(x), q = Math.exp((i + 0.5) / N * L);
+    sum += (1 / Math.sqrt(1 - e / q) - 1) * q * L / N;
   }
-  return sum;
+  return sum / e;
 }
 const setMassEx = (w, v) => {
   w.$("massExV").value = String(v);
@@ -575,24 +576,67 @@ const setMassEx = (w, v) => {
 const addBody = (w, type, x, y, z, suns, R) => {
   const b = w.sim.createDynamicBody(type, w.V(x, y, z), w.V(0, 0, 0));
   b.m = suns * w.sim.sun().m;
-  b.R = R || 2 * 20000 * suns / 63 / 63;
+  b.R = b.R0 = R || 2 * 20000 * suns / 63 / 63;
   return b;
+};
+// kafesin bir noktadaki çekilmesi: |adres − yer|, merkeze d uzaklıktaki köşede
+const pullAt = (L, c, d) => {
+  let best = Infinity, u = 0;
+  for (let i = 0; i < L.base.length; i += 3) {
+    const X = Math.hypot(L.base[i] - c.x, L.base[i + 1] - c.y, L.base[i + 2] - c.z);
+    if (Math.abs(X - d) < best) {
+      best = Math.abs(X - d);
+      u = 1 - Math.hypot(L.pos[i] - c.x, L.pos[i + 1] - c.y, L.pos[i + 2] - c.z) / X;
+    }
+  }
+  return u; // düz uzayda 0, tam çökmüşte 1
 };
 
 test("kafes: Güneş çevresinde çizgi aralığı gerçek (öz) uzunluğu verir", () => {
   const w = boot();
-  setMassEx(w, 1e-6); // yalnız Güneş
-  const L = w.sim.lattice(), rs = 2 * 20000 / (L.c * L.c), R = w.sim.sun().R;
+  w.sim.planets.forEach((p) => { p.m = 0; }); // yalnız Güneş
+  w.sim.moons.forEach((p) => { p.m = 0; });
+  const L = w.sim.lattice(w.V(0, 0, 0), 1500), R = w.sim.sun().R;
   let worst = 0, E = 0, n = 0;
-  for (let i = 0; i < L.pos.length; i += 3 * 7) {
+  for (let i = 0; i < L.pos.length; i += 3 * 5) {
     const r = Math.hypot(L.pos[i], L.pos[i + 1], L.pos[i + 2]);
     const X = Math.hypot(L.base[i], L.base[i + 1], L.base[i + 2]);
-    const ex = properExcess(r, rs, R);
-    if (!E) E = (X - r) / ex; // çizim abartması tek bir sayıdır, her yerde aynı
+    const ex = unitExcess(r / R);
+    if (!E) E = (X - r) / ex; // çizim büyütmesi tek bir sayıdır, her yerde aynı
     worst = Math.max(worst, Math.abs(X - r - E * ex)); n++;
   }
-  ok(n > 1000 && E > 5, "ölçüm yok E=" + E);
+  ok(n > 500 && E > 50, "ölçüm yok E=" + E);
   ok(worst < 1.5, "en büyük hata " + worst.toFixed(1) + " birim");
+});
+
+test("kafes: cismin kütlesi arttıkça bükülme her zaman artar", () => {
+  const w = boot();
+  [["Güneş", 250], ["Güneş", 1200], ["Jüpiter", 40], ["Jüpiter", 120], ["Dünya", 4], ["Dünya", 12], ["Plüton", 0.6]].forEach(([n, d]) => {
+    const b = n === "Güneş" ? w.sim.sun() : w.planet(n), m0 = b.m;
+    let prev = -1, first = 0, last = 0;
+    [0.1, 1, 3, 10, 30, 100].forEach((f) => {
+      w.sim.editApply(b, "mass", m0 * f);
+      last = pullAt(w.sim.lattice(b.pos, d * 1.3), b.pos, d);
+      ok(last > prev, n + " ×" + f + ": çekilme " + prev.toFixed(4) + " → " + last.toFixed(4));
+      if (f === 1) first = last;
+      prev = last;
+    });
+    // üst sınır: çizgi cismin yüzeyine dayanır, daha fazla çekilemez
+    ok(last - first > (n === "Plüton" ? 0.05 : 0.12), n + " ×100 neredeyse aynı: " + first.toFixed(3) + " → " + last.toFixed(3));
+    w.sim.editApply(b, "mass", m0);
+  });
+});
+
+test("kafes: gezegen kara deliğe çökerken kuyusu sığlaşmaz", () => {
+  const w = boot(), b = w.planet("Dünya");
+  let prev = -1, wasBH = false;
+  for (let e = 0; e <= 7; e += 0.25) {
+    w.sim.editApply(b, "mass", 30 * Math.pow(10, e));
+    const u = pullAt(w.sim.lattice(b.pos, 3500), b.pos, 3000); // ufuktan uzakta
+    ok(u > prev - 1e-4, "10^" + e + ": " + prev.toFixed(3) + " → " + u.toFixed(3) + (b.isBH ? " (kara delik)" : ""));
+    prev = u; wasBH = wasBH || !!b.isBH;
+  }
+  ok(wasBH, "çökme olmadı");
 });
 
 test("kafes: birçok kütlede doğru, çizgiler asla kesişmez", () => {
@@ -600,10 +644,10 @@ test("kafes: birçok kütlede doğru, çizgiler asla kesişmez", () => {
   setMassEx(w, 1000);
   addBody(w, "yildiz", 900, 200, -700, 0.6, 30);
   addBody(w, "karadelik", -1200, 0, 1100, 3);
-  addBody(w, "karadelik", 389, 389, 60, 0.5); // tam bir kafes çizgisinin üstünde
-  for (let k = 0; k < 3; k++) w.sim.tick(3.2); // hızlı zaman: tahmin eskir
+  addBody(w, "karadelik", 500, 500, 60, 0.5); // tam bir kafes çizgisinin üstünde
+  for (let k = 0; k < 3; k++) w.sim.tick(3.2);
   const L = w.sim.lattice(), P = L.pos, B = L.base;
-  ok(L.src.nStrong === 4, "yoğun kaynak sayısı " + L.src.nStrong + " / 4");
+  ok(L.src.nHole === 2, "kara delik sayısı " + L.src.nHole);
   let crossed = 0, bad = 0;
   for (let i = 0; i < P.length; i++) if (!isFinite(P[i])) bad++;
   const pair = (i, j) => { // birebirlik: (x₁−x₂)·(X₁−X₂) > 0
@@ -618,18 +662,18 @@ test("kafes: birçok kütlede doğru, çizgiler asla kesişmez", () => {
 });
 
 test("kafes: sıkışma cisimlerin tam üzerinde toplanır", () => {
-  // her kaynak için bağımsız toplam: X = x + ΣE·w·n̂ (merkeze tutturulmuş)
+  // her kaynak için bağımsız toplam: X = x + ΣS·w·n̂ (merkeze tutturulmuş)
   const w = boot();
   const st = addBody(w, "yildiz", 900, 200, -700, 0.6, 30);
   const L = w.sim.lattice(), S = L.src, src = [];
-  for (let i = 0; i < S.n; i++) src.push([S.x[i], S.y[i], S.z[i], S.rs[i], S.a[i], S.E[i]]);
+  for (let i = 0; i < S.n; i++) src.push([S.x[i], S.y[i], S.z[i], S.a[i], S.S[i]]);
   ok(src.some((q) => q[0] === st.pos.x && q[1] === st.pos.y), "yıldız kaynak değil");
   ok(src.some((q) => q[0] === w.planet("Jüpiter").pos.x), "Jüpiter kaynak değil");
   const shift = (p) => {
     const o = [0, 0, 0];
     src.forEach((q) => {
       const d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], r = Math.hypot(...d) || 1;
-      const f = q[5] * properExcess(r, q[3], q[4]) / r;
+      const f = q[4] * unitExcess(r / q[3]) / r;
       for (let k = 0; k < 3; k++) o[k] += f * d[k];
     });
     return o;
@@ -645,25 +689,21 @@ test("kafes: sıkışma cisimlerin tam üzerinde toplanır", () => {
 
 test("kafes: Güneş aynı kütleli kara deliğe dönüşünce uzak uzay değişmez", () => {
   const w = boot();
-  setMassEx(w, 1e-6);
-  const before = Float64Array.from(w.sim.lattice().pos);
+  const before = w.sim.lattice().pos;
   const bh = addBody(w, "karadelik", 0, 0, 0, 1);
   w.sim.sun().m = 0;
   const L = w.sim.lattice();
-  let far = 0, inside = 0;
-  for (let i = 0; i < L.pos.length; i += 3) {
+  let far = 0;
+  for (let i = 0; i < L.pos.length; i += 3)
     far = Math.max(far, Math.hypot(L.pos[i] - before[i], L.pos[i + 1] - before[i + 1], L.pos[i + 2] - before[i + 2]));
-    if (Math.hypot(L.pos[i] - bh.pos.x, L.pos[i + 1] - bh.pos.y, L.pos[i + 2] - bh.pos.z) < bh.R * 0.999) inside++;
-  }
-  ok(L.src.nStrong >= 1 && L.src.hole[0] > 0, "kara delik kaynak değil");
-  ok(inside === 0, inside + " köşe ufkun içinde");
+  ok(L.src.nHole === 1 && bh.isBH, "kara delik kaynak değil");
   ok(far < 25, "uzak kafes " + far.toFixed(0) + " birim oynadı");
 });
 
 test("kafes: çizgiler kara delik ufkuna girmez", () => {
   const w = boot();
-  const bh = addBody(w, "karadelik", 389, 389, 60, 15, 150);
-  const L = w.sim.lattice();
+  const bh = addBody(w, "karadelik", 500, 500, 60, 15, 150);
+  const L = w.sim.lattice(bh.pos, 600);
   let min = Infinity;
   for (let i = 0; i < L.pos.length; i += 3)
     min = Math.min(min, Math.hypot(L.pos[i] - bh.pos.x, L.pos[i + 1] - bh.pos.y, L.pos[i + 2] - bh.pos.z));
@@ -671,9 +711,30 @@ test("kafes: çizgiler kara delik ufkuna girmez", () => {
   ok(min < 260, "kafes ufka ulaşmıyor: " + min.toFixed(0));
 });
 
+test("kafes: bakılan cismi merkez alır, gözleri uzaklığa uyar", () => {
+  const w = boot();
+  w.$("showLattice").dispatchEvent({ type: "change", target: { checked: true } });
+  const seen = () => w.sim.lattice().view().filter((v) => v.opacity > 0.05);
+  const at = (d) => {
+    const t = w.sim.target();
+    w.sim.camera.position.set(t.x + d, t.y, t.z);
+    w.sim.tick(0.01);
+    return seen();
+  };
+  w.focus("Dünya");
+  const e = w.planet("Dünya");
+  [2, 5, 20, 100, 700, 4000].forEach((d) => {
+    const v = at(d);
+    ok(v.length >= 1, d + " uzaklıkta kafes yok");
+    v.forEach((q) => {
+      ok(q.half > 0.15 * d && q.half < 2.5 * d, d + " uzaklıkta yarı-boy " + q.half.toFixed(2));
+      ok(q.center.distanceTo(e.pos) < 1e-6, "kafes Dünya'da değil");
+    });
+  });
+});
+
 test("kafes: kütleçekim dalgası enine, izsiz ve c hızındadır", () => {
   const w = boot();
-  setMassEx(w, 1e-6);
   const L0 = w.sim.lattice();
   L0.addRipple({ x: 0, y: 0, z: 0 }, 6);
   const T = 24;
@@ -706,6 +767,27 @@ test("kafes: kütleçekim dalgası enine, izsiz ve c hızındadır", () => {
   ok(strain > 1e-3 && tr < 1e-4 * strain, "iz " + tr + " / gerilme " + strain);
   const front = num / den;
   ok(Math.abs(front - L.c * T) < 0.12 * L.c * T, "cephe r=" + front.toFixed(0) + ", c·t=" + (L.c * T).toFixed(0));
+});
+
+test("kafes: ağır cisimde kafes kaybolmaz, görüş alanını doldurur", () => {
+  const w = boot();
+  w.$("showLattice").dispatchEvent({ type: "change", target: { checked: true } });
+  w.focus("Dünya");
+  const e = w.planet("Dünya"), m0 = e.m, D = 6;
+  [1, 30, 300, 3000].forEach((f) => {
+    w.sim.editApply(e, "mass", m0 * f);
+    const t = w.sim.target();
+    w.sim.camera.position.set(t.x + D, t.y, t.z);
+    w.sim.tick(0.001);
+    let reach = 0;
+    w.sim.lattice().view().forEach((v) => {
+      if (v.opacity < 0.05) return;
+      const L = w.sim.lattice(e.pos, v.half);
+      for (let i = 0; i < L.pos.length; i += 3)
+        reach = Math.max(reach, Math.hypot(L.pos[i] - e.pos.x, L.pos[i + 1] - e.pos.y, L.pos[i + 2] - e.pos.z));
+    });
+    ok(reach > 0.5 * D, "×" + f + ": kafes " + reach.toFixed(2) + " birimde bitiyor (kamera " + D + ")");
+  });
 });
 
 // ---------- Koşucu ----------

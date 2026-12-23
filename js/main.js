@@ -138,7 +138,7 @@
   var settings = {
     timeScale: 1.0,
     warp: 1.0,
-    massEx: 100,      // gezegen/ay kuyularının görsel abartması (1 = gerçek oran)
+    massEx: 300,      // gezegen/ay kuyularının görsel abartması (1 = gerçek oran)
     meteorSpeed: 12,
     meteorMass: 15,
     addRadius: 900,
@@ -1333,7 +1333,7 @@
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3));
     var lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-      color: 0x55ffbb, transparent: true, opacity: 0.38,
+      color: 0x12a566, transparent: true, opacity: 0.38,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
     lines.frustumCulled = false;
@@ -1614,147 +1614,104 @@
     if ((++_beltFrame & 1) === 0) { updateBeltOne(kuiperBelt, _kuiperDt); _kuiperDt = 0; }
   }
 
-  // Tüm yatay/dikey ızgaralar kaldırıldı: tek görselleştirme, sistemi
-  // saran beyaz bükülme kafesidir (aşağıda).
-  var COL_LAT_DIM = new THREE.Color(0x232d47);
-  var COL_LAT_HOT = new THREE.Color(0xffffff);
-
-  // ---------- Sistem bükülme kafesi ----------
-  // Tek görselleştirme: TÜM sistemi (Kuiper/Eris dahil) saran yoğun
-  // beyaz tel küp. Çizgiler her kütleye doğru içe çöker — Güneş merkezde
-  // derin bir çöküş, gezegenler yol boyunca gezici çukurlar bırakır.
-  // Kütleçekim dalgaları da kafes üzerinde dikey salınım olarak yayılır.
-  // Okunabilirlik: daha seyrek çizgi + düşük saydamlık; düz uzay neredeyse
-  // görünmez, yalnız BÜKÜLEN bölgeler parlar (aşağıdaki renk rampası).
-  var CAGE_N = 9, CAGE_SEG = 40, CAGE_HALF = 3500; // v18.1: tek N → hiçbir çizgi Güneş merkezinden geçmez
-  // v23: dış kafesin gözü 778 birim — en yakın çizgi Güneş'ten 550 birim
-  // uzaktaydı, bükülmenin güçlü olduğu yer boştu. Ortadaki 3×3×3 göz, üçte
-  // bir aralıklı ikinci bir kafesle doldurulur (kenarına doğru solar).
-  var CAGE_IN_HALF = CAGE_HALF / 3, CAGE_IN_SEG = 28;
-  // OPTİMİZASYON (v18): köşeler TEKİL (indeksli geometri).
-  var warpCage = (function () {
+  // ---------- Uzay-zaman kafesi ----------
+  // UZAY GEOMETRİSİ: Schwarzschild metriğinin uzay kısmı
+  //     dℓ² = dr²/(1 − r_s/r) + r²dΩ²,   r_s = 2GM/c²
+  // Kafes, cisimden dışa doğru EŞİT GERÇEK UZUNLUKTA (cetvelle ölçülen ℓ)
+  // adımlarla örülür ve her düğüm r koordinatına çizilir. Kütleye yakın aynı
+  // aralığa daha çok cetvel sığar → çizgiler sıklaşır. Bir noktanın kafes
+  // adresi (düz uzaydaki yeri) X, çizildiği yer x ise
+  //     X = x + Σᵢ wᵢ(|x − pᵢ|)·n̂ᵢ,     w(r) = ℓ(r) − r
+  // Zayıf alanda (Güneş'te r_s/R ≈ 4·10⁻⁶; yani gerçekte her yerde):
+  //     dışarıda  w = ½·S·ln(r/a) + S/6,   içeride  w = S·r³/(6a³),   S = r_s
+  // w artan ve ≥ 0 olduğundan sağ taraf dışbükey bir işlevin gradyanıdır:
+  // dönüşüm her kütle dağılımında BİREBİRDİR, çizgiler kesişmez; sıkışma da
+  // daima cismin üzerinde toplanır. x, Newton yöntemiyle çözülür.
+  //
+  // GÖRÜNÜRLÜK: gerçek sapma gözle görülmez, S büyütülerek çizilir. v23'te
+  // büyütme tanh ile sınırlanıyor, yumuşatma yarıçapı da kütleyle büyüyordu:
+  // Güneş ×10 yapılınca uzay DÜZLEŞİYORDU. Artık S = K·ln(1 + E·r_s/K):
+  // hafif cisimde kütleyle doğru orantılı, ağırda giderek yavaşlayan ama
+  // HER ZAMAN ARTAN bir büyütme.
+  //
+  // ÖLÇEK: kafes bakılan cismi merkez alır ve onunla birlikte hareket eder;
+  // gözleri kameranın uzaklığına uyar. Ardışık iki düzey (gözler 3'e 1) iç
+  // içe çizilir ve yakınlaşırken biri diğerine erir. Tek N → hiçbir çizgi
+  // merkezden geçmez; 3 oranında iki düzeyin çizgileri üst üste oturur.
+  var CAGE_N = 7, CAGE_SEG = 44, CAGE_HALF = 3500;
+  var CAGE_E = 80;            // bükülme 1× iken sapmanın büyütülmesi
+  var CAGE_K = 3;             // K = 3·R: büyütmenin yavaşlamaya başladığı yer
+  var CAGE_MIN_S = 1e-3;      // cismin yarıçapına oranla bundan zayıf kuyu atlanır
+  // renk = saatlerin hızı: düz uzay soğuk mavi, yavaşlayan zaman kehribar
+  var COL_LAT_FLAT = new THREE.Color(0x3d7dff), COL_LAT_DEEP = new THREE.Color(0xffa640);
+  var cageGroup = new THREE.Group();
+  scene.add(cageGroup);
+  function makeCage() {
     var pts = [], idx = [];
-    function cube(half, seg, inner) {
-      function line(fn) {
-        var first = pts.length;
-        for (var s = 0; s <= seg; s++) {
-          var p = fn(s / seg * 2 - 1);
-          var m = Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
-          p[3] = inner ? Math.min(1, (1 - m) * 2.5) : 1; // parlaklık payı
-          p[0] *= half; p[1] *= half; p[2] *= half;
-          pts.push(p);
-          if (s > 0) idx.push(first + s - 1, first + s);
-        }
-      }
-      for (var a = 0; a <= CAGE_N; a++) {
-        for (var b = 0; b <= CAGE_N; b++) {
-          // sınır yüzü ve dış kafesle çakışan çizgiler yinelenmez
-          if (inner && (a % CAGE_N === 0 || b % CAGE_N === 0 || (a % 3 === 0 && b % 3 === 0))) continue;
-          (function (u, v) {
-            line(function (t) { return [t, u, v]; });
-            line(function (t) { return [u, t, v]; });
-            line(function (t) { return [u, v, t]; });
-          })(a / CAGE_N * 2 - 1, b / CAGE_N * 2 - 1);
-        }
+    function line(fn) {
+      var first = pts.length;
+      for (var s = 0; s <= CAGE_SEG; s++) {
+        var t = s / CAGE_SEG * 2 - 1;
+        pts.push(fn(t * (0.45 + 0.55 * Math.abs(t)))); // ortada daha sık köşe
+        if (s > 0) idx.push(first + s - 1, first + s);
       }
     }
-    cube(CAGE_HALF, CAGE_SEG, false);
-    cube(CAGE_IN_HALF, CAGE_IN_SEG, true);
-    var n = pts.length;
-    var base = new Float32Array(n * 3), fade = new Float32Array(n);
+    for (var a = 0; a <= CAGE_N; a++) {
+      for (var b = 0; b <= CAGE_N; b++) {
+        (function (u, v) {
+          if (u * u + v * v >= 1) return; // küresel solma: köşedeki çizgiler görünmez
+          line(function (t) { return [t, u, v]; });
+          line(function (t) { return [u, t, v]; });
+          line(function (t) { return [u, v, t]; });
+        })(a / CAGE_N * 2 - 1, b / CAGE_N * 2 - 1);
+      }
+    }
+    var n = pts.length, unit = new Float32Array(n * 3), fade = new Float32Array(n);
     for (var i = 0; i < n; i++) {
-      base[i * 3] = pts[i][0]; base[i * 3 + 1] = pts[i][1]; base[i * 3 + 2] = pts[i][2];
-      fade[i] = pts[i][3];
+      var q = pts[i], r2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2];
+      unit[i * 3] = q[0]; unit[i * 3 + 1] = q[1]; unit[i * 3 + 2] = q[2];
+      fade[i] = r2 >= 1 ? 0 : (1 - r2) * (1 - r2);
     }
     var geo = new THREE.BufferGeometry();
-    var posAttr = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
-    posAttr.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("position", posAttr);
-    var colsL = new Float32Array(n * 3);
-    var colAttr = new THREE.BufferAttribute(colsL, 3);
-    colAttr.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("color", colAttr);
+    var arr = new Float32Array(n * 3), cols = new Float32Array(n * 3);
+    var pA = new THREE.BufferAttribute(arr, 3), cA = new THREE.BufferAttribute(cols, 3);
+    pA.setUsage(THREE.DynamicDrawUsage); cA.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("position", pA); geo.setAttribute("color", cA);
     geo.setIndex(idx);
     var lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.55,
+      vertexColors: true, transparent: true, opacity: 0,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
     lines.frustumCulled = false;
-    scene.add(lines);
-    return { base: base, geo: geo, lines: lines, count: n, cols: colsL, fade: fade };
-  })();
-
-  // UZAY GEOMETRİSİ (v23) — kafes artık uydurma bir büzülme yasasıyla değil,
-  // Schwarzschild metriğinin uzay kısmıyla çizilir:
-  //     dℓ² = dr²/(1 − r_s/r) + r²dΩ²,   r_s = 2GM/c²
-  // Eğri 3B uzay düz ekrana birebir sığmaz. Kafes, cisimden dışa doğru EŞİT
-  // GERÇEK UZUNLUKTA (cetvelle ölçülen ℓ) adımlarla örülür, her düğüm r
-  // koordinatına çizilir. Kütleye yakın aynı r aralığına daha çok cetvel
-  // sığar → çizgiler sıklaşır: radyal sıkışma dr/dℓ = √(1 − r_s/r).
-  // Bir noktanın kafes adresi (düz uzaydaki yeri) X, çizildiği yer x ise
-  //     X = x + Σᵢ Eᵢ·wᵢ(|x − pᵢ|)·n̂ᵢ,     w(r) = ℓ(r) − r
-  // • Tek kütlede E = 1 iken kesin; çok kütlede doğrusal toplam (r_s ≪ aralık).
-  // • w artan ve ≥ 0 olduğundan sağ taraf dışbükey bir işlevin gradyanıdır:
-  //   dönüşüm her kütle dağılımında BİREBİRDİR, çizgiler asla kesişmez;
-  //   sıkışma da her zaman cismin tam üzerinde toplanır.
-  // x, her köşede Newton yöntemiyle çözülür (önceki kareden başlayarak).
-  // E: çizimdeki abartma — kabartma haritalardaki dikey abartma gibi, yasanın
-  // biçimini değiştirmez. r_s, ışığın ve saatlerin kullandığı r_s'nin aynısıdır.
-  var CAGE_E = 25;            // bükülme 1× iken sapmanın büyütülmesi
-  var CAGE_ERS_MAX = 600;     // E·r_s'nin yumuşak üst sınırı (kafes yarı-boyu 3500)
-  var CAGE_MIN_ERS = 0.4;     // bunun altındaki kaynaklar görünmez: atlanır
-  var CL_DR = COL_LAT_HOT.r - COL_LAT_DIM.r, CL_DG = COL_LAT_HOT.g - COL_LAT_DIM.g,
-      CL_DB = COL_LAT_HOT.b - COL_LAT_DIM.b;
-
-  // Kapalı biçim, L = √(1 − r_s/r) ile:
-  //     ∫dr/√(1 − r_s/r) = r·L + ½·r_s·ln[(1+L)²·r/r_s]      (ufuktan itibaren)
-  // Yıldız içinde sabit yoğunluklu iç çözüm: ∫dr/√(1 − q²r²) = asin(qr)/q,
-  // q² = r_s/a³. Kara delikte (a = r_s) ölçüm ufuktan başlar.
-  function schwExt(r, rs) {
-    var L = Math.sqrt(1 - rs / r);
-    return r * L + 0.5 * rs * Math.log((1 + L) * (1 + L) * r / rs);
+    cageGroup.add(lines);
+    return { unit: unit, fade: fade, count: n, geo: geo, lines: lines, arr: arr, cols: cols,
+      pos: new Float64Array(n * 3), half: 0, phase: 0 };
   }
-  // yüzeyde w'yi sürekli kılan sabit: w(r) = schwExt(r) − r + excessConst
-  function excessConst(rs, a) {
-    var q = Math.sqrt(rs / a) / a;
-    return Math.asin(a * q) / q - schwExt(a, rs);
-  }
+  var cages = [makeCage(), makeCage()];
 
   // X(x) − x toplamı: _sx,_sy,_sz; Jacobi (bakışımlı): _jxx…; potansiyel: _phi
   var _sx, _sy, _sz, _jxx, _jyy, _jzz, _jxy, _jxz, _jyz, _phi;
   function warpSum(S, x, y, z) {
     var sx = 0, sy = 0, sz = 0, xx = 1, yy = 1, zz = 1, xy = 0, xz = 0, yz = 0, phi = 0;
-    var n = S.n, ns = S.nStrong, PX = S.x, PY = S.y, PZ = S.z, A = S.a, EE = S.E, RS = S.rs;
+    var n = S.n, PX = S.x, PY = S.y, PZ = S.z, A = S.a, SS = S.S, H = S.hole;
     for (var i = 0; i < n; i++) {
       var dx = x - PX[i], dy = y - PY[i], dz = z - PZ[i];
       var r2 = dx * dx + dy * dy + dz * dz;
-      if (r2 < 1e-12) continue;
-      var r = Math.sqrt(r2), a = A[i], E = EE[i], rs = RS[i], w, dw, L;
-      if (i >= ns) {
-        // zayıf alan (r_s ≪ a): aynı integralin birinci mertebesi
-        rs *= E;
-        if (r < a) { L = r / a; w = rs * L * L * L / 6; dw = 0.5 * rs * L * L / a; }
-        else { w = rs * (0.25 * Math.log(r2 / (a * a)) + 1 / 6); dw = 0.5 * rs / r; }
-        phi += 0.5 * rs / (r > a ? r : a);
-      } else {
-        if (r < a) {
-          L = Math.sqrt(rs / a) / a;
-          w = E * (Math.asin(r * L) / L - r); dw = E * (1 / Math.sqrt(1 - r2 * L * L) - 1);
-        } else {
-          L = Math.sqrt(1 - rs / r);
-          w = E * (r * (L - 1) + 0.5 * rs * Math.log((1 + L) * (1 + L) * r / rs) + S.C[i]);
-          dw = E * (1 / L - 1);
+      if (r2 < 1e-18) continue;
+      var r = Math.sqrt(r2), a = A[i], st = SS[i], w, dw, L;
+      if (r < a) { L = r / a; w = st * L * L * L / 6; dw = 0.5 * st * L * L / a; phi += 0.5 * st / a; }
+      else { w = st * (0.25 * Math.log(r2 / (a * a)) + 1 / 6); dw = 0.5 * st / r; phi += dw; }
+      var rh = H[i];
+      if (rh > 0) {
+        // kara delik: kesin Schwarzschild, ölçüm ufuktan başlar. L = √(1 − r_s/r):
+        // ∫dr/√(1 − r_s/r) = r·L + ½·r_s·ln[(1+L)²·r/r_s]
+        if (r <= rh) dw += 1e6;
+        else {
+          L = Math.sqrt(1 - rh / r);
+          w += r * (L - 1) + rh + 0.5 * rh * Math.log((1 + L) * (1 + L) * r / rh);
+          dw += 1 / L - 1;
         }
-        var rh = S.hole[i];
-        if (rh > 0) { // ufkun kendisi abartısız ve kesin
-          if (r <= rh) dw += 1e6;
-          else {
-            L = Math.sqrt(1 - rh / r);
-            w += S.hE[i] * (r * (L - 1) + rh + 0.5 * rh * Math.log((1 + L) * (1 + L) * r / rh));
-            dw += S.hE[i] * (1 / L - 1);
-          }
-        }
-        phi += 0.5 * (E + S.hE[i]) * rs / (r > S.R[i] ? r : S.R[i]);
+        phi += 0.5 * rh / (r > rh ? r : rh);
       }
       var t = w / r, k = (dw - t) / r2, kx = k * dx, ky = k * dy;
       sx += t * dx; sy += t * dy; sz += t * dz;
@@ -1790,77 +1747,120 @@
     return true;
   }
 
-  var CAGE_TOL = 0.3; // birim: ekranda görünmez
-  var cagePos = new Float64Array(warpCage.base); // dalgasız çözüm (sonraki karenin tahmini)
-  // half: köşelerin yarısı bu karede, öbür yarısı sonrakinde çözülür (cisimler
-  // bir karede bir birimden az ilerler; fark görünmez, maliyet yarıya iner)
-  var _cagePhase = 0;
-  function updateWarpCage(src, half) {
-    var arr = warpCage.geo.attributes.position.array;
-    var cols = warpCage.cols, base = warpCage.base, nR = ripples.length;
-    // kafes sahnenin merkezine tutturulur: X(0) = 0 (yalnız ötelemedir)
+  // Bir düzeyi çözer. Tüm koordinatlar kafes merkezine göredir (küçük
+  // ölçekte 32-bit köşe duyarlılığı yetsin ve kafes cisimle birlikte gitsin).
+  // half: köşelerin yarısı bu karede, öbür yarısı sonrakinde çözülür.
+  function solveCage(cage, src, center, half) {
+    var arr = cage.arr, cols = cage.cols, unit = cage.unit, P = cage.pos, H = cage.half, nR = ripples.length;
+    var tol2 = H * H * 1e-8, quad2 = H * H * 1e-5;
+    // merkez yerinde durur: X(0) = 0 (yalnız ötelemedir, geometriyi değiştirmez)
     warpSum(src, 0, 0, 0);
-    var ax = _sx, ay = _sy, az = _sz;
-    var step = half ? 2 : 1;
-    _cagePhase ^= 1;
-    for (var i = half ? _cagePhase : 0; i < warpCage.count; i += step) {
+    var ax = _sx, ay = _sy, az = _sz, wcx = 0, wcy = 0, wcz = 0;
+    for (var j = 0; j < nR; j++) {
+      if (waveShift(ripples[j], center.x, center.y, center.z)) { wcx += _wx; wcy += _wy; wcz += _wz; }
+    }
+    cage.phase ^= 1;
+    for (var i = half ? cage.phase : 0; i < cage.count; i += half ? 2 : 1) {
+      if (cage.fade[i] === 0) { continue; }
       var i3 = i * 3;
-      var X = base[i3] + ax, Y = base[i3 + 1] + ay, Z = base[i3 + 2] + az;
-      var x = cagePos[i3], y = cagePos[i3 + 1], z = cagePos[i3 + 2];
+      var X = unit[i3] * H + ax, Y = unit[i3 + 1] * H + ay, Z = unit[i3 + 2] * H + az;
+      var x = P[i3], y = P[i3 + 1], z = P[i3 + 2];
       warpSum(src, x, y, z);
       var gx = X - x - _sx, gy = Y - y - _sy, gz = Z - z - _sz;
       var g2 = gx * gx + gy * gy + gz * gz;
-      for (var it = 0; it < 40 && g2 > CAGE_TOL * CAGE_TOL; it++) {
+      for (var it = 0; it < 60 && g2 > tol2; it++) {
         // J·δ = g  (J ≥ I, bakışımlı → daima çözülür)
         var c0 = _jyy * _jzz - _jyz * _jyz, c1 = _jxz * _jyz - _jxy * _jzz, c2 = _jxy * _jyz - _jxz * _jyy;
         var inv = 1 / (_jxx * c0 + _jxy * c1 + _jxz * c2);
+        var m12 = _jxy * _jxz - _jxx * _jyz;
         var ex = inv * (c0 * gx + c1 * gy + c2 * gz);
-        var ey = inv * (c1 * gx + (_jxx * _jzz - _jxz * _jxz) * gy + (_jxy * _jxz - _jxx * _jyz) * gz);
-        var ez = inv * (c2 * gx + (_jxy * _jxz - _jxx * _jyz) * gy + (_jxx * _jyy - _jxy * _jxy) * gz);
-        if (g2 < 9) { x += ex; y += ey; z += ez; break; } // karesel yakınsama: tek adım yeter
+        var ey = inv * (c1 * gx + (_jxx * _jzz - _jxz * _jxz) * gy + m12 * gz);
+        var ez = inv * (c2 * gx + m12 * gy + (_jxx * _jyy - _jxy * _jxy) * gz);
+        if (half && g2 < quad2) { x += ex; y += ey; z += ez; break; } // karesel yakınsama: tek adım yeter
         for (var f = 1, cut = 0; ; f *= 0.5, cut++) {
           var nx = x + f * ex, ny = y + f * ey, nz = z + f * ez;
           warpSum(src, nx, ny, nz);
           var hx = X - nx - _sx, hy = Y - ny - _sy, hz = Z - nz - _sz;
           var h2 = hx * hx + hy * hy + hz * hz;
-          if (h2 < g2 || cut > 7) break;
+          if (h2 < g2 || cut > 12) break;
         }
-        x = nx; y = ny; z = nz; gx = hx; gy = hy; gz = hz;
-        if (cut > 7) break; // ufkun içindeki adres: aşağıda yüzeye konur
-        g2 = h2;
+        x = nx; y = ny; z = nz; gx = hx; gy = hy; gz = hz; g2 = h2;
+        if (cut > 12) break; // ufkun içindeki adres: aşağıda yüzeye konur
       }
       // ufkun içi kafese ait değildir: çizgi ufuk yüzeyinde biter
-      for (var s = 0; s < src.nStrong; s++) {
-        var rh = src.hole[s];
-        if (!(rh > 0)) continue;
-        var bx = x - src.x[s], by = y - src.y[s], bz = z - src.z[s];
+      var shade = 1;
+      for (var s = 0; s < src.nHole; s++) {
+        var o = src.holes[s], rh = src.hole[o];
+        var bx = x - src.x[o], by = y - src.y[o], bz = z - src.z[o];
         var br = Math.sqrt(bx * bx + by * by + bz * bz);
         if (br < rh) {
-          if (br < 1e-6) { by = br = 1; }
-          x = src.x[s] + bx * rh / br; y = src.y[s] + by * rh / br; z = src.z[s] + bz * rh / br;
+          if (br < 1e-9) { by = br = 1; }
+          x = src.x[o] + bx * rh / br; y = src.y[o] + by * rh / br; z = src.z[o] + bz * rh / br;
         }
+        // gölge (2.6 r_s) içinden ışık kaçamaz: oradaki çizgiler görünmez
+        shade *= Math.max(0, Math.min(1, (br / rh - 2.6) / 0.8));
       }
-      cagePos[i3] = x; cagePos[i3 + 1] = y; cagePos[i3 + 2] = z;
+      P[i3] = x; P[i3 + 1] = y; P[i3 + 2] = z;
       var glow = _phi;
-
-      var wx = 0, wy = 0, wz = 0;
-      for (var j = 0; j < nR; j++) {
-        if (!waveShift(ripples[j], x, y, z)) continue;
-        wx += _wx; wy += _wy; wz += _wz; glow += _wh;
+      if (nR) {
+        // merkezle birlikte sallanan gözlemci yalnız FARKI (gelgit) görür
+        var wx = -wcx, wy = -wcy, wz = -wcz;
+        for (var r = 0; r < nR; r++) {
+          if (!waveShift(ripples[r], center.x + x, center.y + y, center.z + z)) continue;
+          wx += _wx; wy += _wy; wz += _wz; glow += _wh;
+        }
+        x += wx; y += wy; z += wz;
       }
-      x += wx; y += wy; z += wz;
       arr[i3] = x; arr[i3 + 1] = y; arr[i3 + 2] = z;
-      // parlaklık = |Φ|/c² (aynı abartmayla): o noktada saatin yavaşlaması
-      var e = 2 * glow, tl = 0.02 + 0.6 * (e >= 1 ? 1 : e * Math.sqrt(e));
-      var fd = warpCage.fade[i];
-      cols[i3] = (COL_LAT_DIM.r + CL_DR * tl) * fd;
-      cols[i3 + 1] = (COL_LAT_DIM.g + CL_DG * tl) * fd;
-      cols[i3 + 2] = (COL_LAT_DIM.b + CL_DB * tl) * fd;
+      // renk ve parlaklık = |Φ|/c² (aynı büyütmeyle): o noktada saatin yavaşlaması
+      var t = 1 - Math.exp(-2.4 * glow), lum = (0.3 + 0.7 * t) * cage.fade[i] * shade;
+      cols[i3] = (COL_LAT_FLAT.r + (COL_LAT_DEEP.r - COL_LAT_FLAT.r) * t) * lum;
+      cols[i3 + 1] = (COL_LAT_FLAT.g + (COL_LAT_DEEP.g - COL_LAT_FLAT.g) * t) * lum;
+      cols[i3 + 2] = (COL_LAT_FLAT.b + (COL_LAT_DEEP.b - COL_LAT_FLAT.b) * t) * lum;
     }
-    warpCage.geo.attributes.position.needsUpdate = true;
-    warpCage.geo.attributes.color.needsUpdate = true;
+    cage.geo.attributes.position.needsUpdate = true;
+    cage.geo.attributes.color.needsUpdate = true;
   }
 
+  // Merkez ve düzey seçimi, sonra çözüm. moving: cisimler bu karede ilerledi.
+  var LN3 = Math.log(3), cageCenter = new THREE.Vector3(), _cageBody = null, _ct = new THREE.Vector3();
+  function updateLattice(moving, dirty) {
+    if (focusBody) _ct.copy(focusBody.pos);
+    else {
+      // serbest bakış: kafes uzaya sabittir, kaydırınca tam göz adımlarıyla izler
+      var g = 2 * CAGE_HALF / CAGE_N;
+      _ct.set(Math.round(controls.target.x / g) * g, Math.round(controls.target.y / g) * g, Math.round(controls.target.z / g) * g);
+    }
+    if (focusBody !== _cageBody || (!focusBody && !_ct.equals(cageCenter))) { cages[0].half = cages[1].half = 0; }
+    _cageBody = focusBody;
+    cageCenter.copy(_ct);
+    cageGroup.position.copy(cageCenter);
+    // görünen alanın yarı-boyu; sistemden uzaklaşınca kafes sisteme göre kalır
+    var ref = Math.min(CAGE_HALF, 0.55 * camera.position.distanceTo(controls.target));
+    // Kafes sonsuzdur: ağır cisim çizgileri içine çektikçe yerlerini dıştakiler
+    // alır. Bu yüzden boy, çizilen yarıçapa düşen KAFES ADRESİNE göre seçilir
+    // (yoksa ağır bir gezegende bütün kafes cismin içine çöküp kayboluyordu).
+    var src = collectWarpSources(cageCenter), pull = 0;
+    warpSum(src, 0, 0, 0);
+    var x0 = _sx, y0 = _sy, z0 = _sz;
+    warpSum(src, ref, 0, 0); pull += _sx - x0; warpSum(src, -ref, 0, 0); pull -= _sx - x0;
+    warpSum(src, 0, ref, 0); pull += _sy - y0; warpSum(src, 0, -ref, 0); pull -= _sy - y0;
+    warpSum(src, 0, 0, ref); pull += _sz - z0; warpSum(src, 0, 0, -ref); pull -= _sz - z0;
+    ref += Math.max(0, pull / 6);
+    var k = Math.ceil(Math.log(ref / CAGE_HALF) / LN3 - 1e-9);
+    for (var l = 0; l < 2; l++) {
+      var lev = k - l, cage = cages[((lev % 2) + 2) % 2], H = CAGE_HALF * Math.pow(3, lev);
+      cage.lines.material.opacity = 0.75 * Math.min(1, 1.6 * Math.max(0, 1 - Math.abs(Math.log(H / ref)) / LN3));
+      var fresh = Math.abs(cage.half - H) > 1e-6 * H;
+      if (fresh) {
+        cage.half = H;
+        for (var i = 0; i < cage.pos.length; i++) cage.pos[i] = cage.unit[i] * H;
+      }
+      if (fresh || dirty || moving) {
+        solveCage(cage, src, cageCenter, !fresh && !dirty);
+      }
+    }
+  }
 
   // ---------- Kütleçekim dalgası halkaları ----------
   var ripples = [];
@@ -2915,42 +2915,44 @@
 
   // kaynaklar her karede yeniden nesne üretmeden, yeniden kullanılan
   // dizilere yazılır (çöp toplayıcı baskısı yok)
-  var _wsrc = { n: 0, nStrong: 0 };
-  var WSRC_FIELDS = ["x", "y", "z", "rs", "a", "R", "E", "hole", "hE", "C"];
+  var WSRC_FIELDS = ["x", "y", "z", "a", "S", "hole"];
+  var _wsrc = { n: 0, nHole: 0, holes: [] };
   WSRC_FIELDS.forEach(function (f) { _wsrc[f] = new Float64Array(64); });
-  function collectWarpSources() {
-    var S = _wsrc; S.n = 0;
-    function push(p, m, R, ex, strong, isHole) {
-      var rs = rsSim(m), E = CAGE_E * settings.warp * ex;
-      if (!(E * rs >= CAGE_MIN_ERS)) return;
-      // görsel doygunluk: E·r_s kafesin boyunu aşıp onu bir yumağa çevirmesin
-      E = CAGE_ERS_MAX * Math.tanh(E * rs / CAGE_ERS_MAX) / rs;
+  // Bir cismin kuyusu: S (büyütülmüş r_s). ex: hafif cisimlere ek abartma;
+  // yıldız kütlesine doğru sürekli biçimde 1'e iner, böylece büyüyen bir
+  // gezegen yıldıza ya da kara deliğe dönüşürken kuyusu hiç sığlaşmaz.
+  var EX_FADE_MASS = 5e-5 * M_SUN; // ≈ Uranüs
+  function wellStrength(m, refR) {
+    var ex = 1 + (settings.massEx - 1) / (1 + Math.pow(m / EX_FADE_MASS, 0.75));
+    var x = CAGE_E * settings.warp * ex * rsSim(m), K = CAGE_K * refR;
+    return K * Math.log(1 + x / K);
+  }
+  function collectWarpSources(center) {
+    var S = _wsrc; S.n = 0; S.nHole = 0;
+    function push(p, m, R, refR, isHole, a) {
+      var st = wellStrength(m, refR);
+      if (isHole) st = Math.max(0, st - R); // ufkun kendisi ayrıca, büyütmesiz çizilir
+      if (!isHole && !(st >= CAGE_MIN_S * R)) return;
       if (S.n === S.x.length) { // kapasiteyi ikiye katla
         WSRC_FIELDS.forEach(function (f) { var a = new Float64Array(S.n * 2); a.set(S[f]); S[f] = a; });
       }
       var n = S.n++;
-      S.x[n] = p.x; S.y[n] = p.y; S.z[n] = p.z; S.rs[n] = rs; S.R[n] = R;
-      // Kara delikte abartma yalnız uzak alana uygulanır; o alan aynı kütleli
-      // yıldızınkiyle birebir aynıdır (Birkhoff): Güneş kara deliğe dönüşse
-      // de uzak kafes değişmez. Ufkun kendisi 1× ve kesindir.
-      S.hole[n] = isHole ? R : 0;
-      S.hE[n] = isHole ? Math.min(1, E) : 0;
-      S.E[n] = E - S.hE[n];
-      S.a[n] = Math.max(R, strong ? 5.5 * rs : 4 * rs); // 5.5: Güneş'in R/r_s oranı
-      S.C[n] = excessConst(rs, S.a[n]);
+      S.x[n] = p.x - center.x; S.y[n] = p.y - center.y; S.z[n] = p.z - center.z;
+      S.S[n] = st;
+      S.a[n] = a || R;
+      S.hole[n] = isHole && settings.warp > 0 ? R : 0;
+      if (S.hole[n]) S.holes[S.nHole++] = n;
     }
-    // önce kesin formül isteyen yoğun kaynaklar, sonra zayıflar
-    for (var pass = 0; pass < 2; pass++) {
-      for (var i = 0; i < bodies.length; i++) {
-        var b = bodies[i];
-        if (!(b.m > 0)) continue;         // yapay uydu vb.: ihmal edilebilir
-        var stellar = b === sunBody || !!b.isStar || !!b.isBH;
-        var dense = stellar || rsSim(b.m) > 0.01 * b.R;
-        if (dense === (pass === 0)) push(b.pos, b.m, b.R, stellar ? 1 : settings.massEx, stellar, b.isBH);
-      }
-      if (pass === 0) S.nStrong = S.n;
+    for (var i = 0; i < bodies.length; i++) {
+      var b = bodies[i];
+      if (!(b.m > 0)) continue;
+      // Kara deliğin uzak alanı, çökmeden önceki cisminkiyle aynıdır (Birkhoff):
+      // kuyu, eski yarıçaptan (yoksa Güneş'in R/r_s = 5.5 oranından) ölçülür.
+      if (!b.isBH) b.wellR = b.R;
+      else if (!b.wellR) b.wellR = 5.5 * b.R;
+      push(b.pos, b.m, b.R, b.isBH ? Math.max(b.R, b.wellR) : (b.R0 || b.R), !!b.isBH, Math.max(b.R, b.wellR));
     }
-    for (var j = 0; j < meteors.length; j++) push(meteors[j].pos, meteors[j].mass, 0.5, settings.massEx, false, false);
+    for (var j = 0; j < meteors.length; j++) push(meteors[j].pos, meteors[j].mass, 0.5, 0.5, false);
     return S;
   }
 
@@ -2968,9 +2970,9 @@
     if (b) {
       prevFocusPos.copy(b.pos);
       if (jump) {
-        var dist = Math.max((b.R || 1) * (b.isBH ? 16 : 4), 1.5); // kara delik: diskiyle birlikte görünsün
+        var dist = Math.max((b.R || 1) * (b.isBH ? 16 : 9), 1.5); // kara delik: diskiyle birlikte görünsün
         camera.position.copy(b.pos)
-          .add(new THREE.Vector3(0.7, 0.45, 0.7).normalize().multiplyScalar(dist));
+          .add(new THREE.Vector3(0.8, 0.42, 0.5).normalize().multiplyScalar(dist));
       }
       controls.target.copy(b.pos);
       $("focusCard").classList.add("show");
@@ -3527,10 +3529,10 @@
   document.querySelectorAll("#fcKinds button").forEach(function (btn) {
     btn.addEventListener("click", function () { applyKind(btn.getAttribute("data-k")); });
   });
-  var KIND_BADGE = { kayac: "🪨 Kayaç", gaz: "🪐 Gaz devi", yildiz: "⭐ Yıldız", karadelik: "⚫ Kara delik" };
+  var KIND_BADGE = { kayac: "Kayaç gezegen", gaz: "Gaz devi", yildiz: "Yıldız", karadelik: "Kara delik" };
   function updateKindUI(b) {
     var k = bodyKind(b);
-    $("fcKind").textContent = b === sunBody ? "☀ Yıldız (merkez)" : (KIND_BADGE[k] || "");
+    $("fcKind").textContent = b === sunBody ? "Yıldız" : (KIND_BADGE[k] || "");
     document.querySelectorAll("#fcKinds button").forEach(function (btn) {
       var on = btn.getAttribute("data-k") === k;
       btn.classList.toggle("active", on);
@@ -3539,7 +3541,7 @@
     // kara delik: boyut = olay ufku, elle ayarlanamaz
     var bh = !!(b && b.isBH);
     $("fcSizeEdit").disabled = bh; $("fcSizeEditV").disabled = bh;
-    $("fcSizeRow").title = bh ? "Kara deliğin boyutu olay ufkudur — kütleden hesaplanır" : "";
+    $("fcSizeRow").title = bh ? T("Kara deliğin boyutu olay ufkudur — kütleden hesaplanır") : "";
   }
 
   // odak kartı: kapat / daralt (tercih hatırlanır)
@@ -3548,16 +3550,27 @@
   }
   $("fcClose").addEventListener("click", function () { setFocus(null); });
   $("fcCollapse").addEventListener("click", function () {
-    var c = $("focusCard").classList.toggle("compact");
-    pref("gss.fcCompact", c ? "1" : "0");
+    pref("gss.fcFull", $("focusCard").classList.toggle("full") ? "1" : "0");
   });
-  if (pref("gss.fcCompact") === "1") $("focusCard").classList.add("compact");
-  // sol panel başlığa tıklayınca daralır
-  $("ui").querySelector("h1").addEventListener("click", function () {
-    var c = $("ui").classList.toggle("collapsed");
-    pref("gss.uiCollapsed", c ? "1" : "0");
+  if (pref("gss.fcFull") === "1") $("focusCard").classList.add("full");
+
+  // sol çubuktan açılan paneller: aynı anda yalnız biri açıktır
+  var DRAWERS = { creator: "creatorToggle", ui: "uiToggle", dilation: "dilToggle", help: "helpToggle" };
+  function openDrawer(id) {
+    var hadCreator = $("creator").classList.contains("open");
+    for (var d in DRAWERS) {
+      $(d).classList.toggle("open", d === id);
+      $(DRAWERS[d]).classList.toggle("active", d === id);
+      $(DRAWERS[d]).setAttribute("aria-expanded", d === id);
+    }
+    if (hadCreator && id !== "creator") setAimMode("none");
+  }
+  Object.keys(DRAWERS).forEach(function (d) {
+    $(DRAWERS[d]).addEventListener("click", function () { openDrawer($(d).classList.contains("open") ? null : d); });
   });
-  if (pref("gss.uiCollapsed") === "1") $("ui").classList.add("collapsed");
+  document.querySelectorAll(".drawer .close").forEach(function (b) {
+    b.addEventListener("click", function () { openDrawer(null); });
+  });
 
   function syncBodyEditors(b) {
     $("fcEdit").style.display = b ? "block" : "none";
@@ -3565,7 +3578,7 @@
     $("fcMassEdit").value = massToSlider(b.m);
     $("fcMassEditV").value = num4(mToEarth(b.m));
     var hasVel = !!b.vel && !b.isMoon;
-    $("fcSpeedRow").style.display = hasVel ? "flex" : "none";
+    $("fcSpeedRow").style.display = hasVel ? "" : "none";
     var sp = b.vel ? b.vel.length() : 0;
     $("fcSpeedEdit").value = sp;
     $("fcSpeedEditV").value = num4(vToKms(sp));
@@ -3574,17 +3587,6 @@
     updateKindUI(b);
   }
   $("resetSim").addEventListener("click", function () { location.reload(); });
-
-  // Cisim Oluştur paneli: yalnızca istenince görünür
-  $("creatorToggle").addEventListener("click", function () {
-    var c = $("creator");
-    c.classList.toggle("open");
-    if (!c.classList.contains("open")) setAimMode("none");
-  });
-  $("creatorClose").addEventListener("click", function () {
-    $("creator").classList.remove("open");
-    setAimMode("none");
-  });
 
   // Yörüngeye yeni cisim ekleme
   $("addOrbit").addEventListener("click", function () {
@@ -3750,16 +3752,9 @@
     camera.position.set(3350, 1700, 2600); // v18.1: tam köşegen değil → kafes çizgileri ekran ortasında üst üste binmez
     controls.target.set(0, 0, 0);
   });
-  $("help").querySelector("h2").addEventListener("click", function () {
-    $("help").classList.toggle("open");
-  });
-  $("dilation").querySelector("h2").addEventListener("click", function () {
-    $("dilation").classList.toggle("open");
-  });
-
   // Olay geçmişi: felaket zincirlerinde tek satır anında eziliyordu;
   // son 3 olay görünür kalır (en yenisi üstte, eskiler soluk)
-  var eventLog = [];
+  var eventLog = [], eventTimer = 0;
   function escHtml(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
@@ -3770,10 +3765,9 @@
     el.innerHTML = eventLog.map(function (m, i) {
       return i === 0 ? escHtml(m) : '<span class="evOld">' + escHtml(m) + "</span>";
     }).join("<br>");
-    // vurgu animasyonunu yeniden başlat
-    el.classList.remove("flash");
-    void el.offsetWidth;
-    el.classList.add("flash");
+    el.classList.remove("idle");
+    clearTimeout(eventTimer);
+    eventTimer = setTimeout(function () { el.classList.add("idle"); eventLog.length = 0; }, 9000);
   }
 
   var infoTimer = 0, fpsFrames = 0, fpsTimer = 0;
@@ -3806,8 +3800,10 @@
         $("swapModal").classList.remove("open");
         swapTarget = null;
       } else {
-        setFocus(null);
-        setAimMode("none");
+        // önce nişanı/paneli kapat, sonra seçimi bırak
+        if (aimMode !== "none") setAimMode("none");
+        else if (document.querySelectorAll(".drawer.open").length) openDrawer(null);
+        else setFocus(null);
       }
     }
     else if (e.key === "m" || e.key === "M") spawnMeteor();
@@ -3914,12 +3910,9 @@
     dtEma = dtEma * 0.95 + rawDt * 0.05;
     frameNo++;
     var skipHeavy = dtEma > 0.024 && (frameNo % 2 === 1) && !staticDirty;
-    if ((!settings.paused || staticDirty) && !skipHeavy) {
-      if (settings.showLattice) updateWarpCage(collectWarpSources(), !staticDirty);
-      staticDirty = false;
-    }
-
-    warpCage.lines.visible = settings.showLattice;
+    if (settings.showLattice) updateLattice(!settings.paused && !skipHeavy, staticDirty);
+    staticDirty = false;
+    cageGroup.visible = settings.showLattice;
     orbitGuides.forEach(function (l) { l.visible = settings.showTrails; });
     if (mercury.trail) mercury.trail.line.visible = settings.showTrails;
 
@@ -3975,6 +3968,7 @@
   // Konsoldan test/hata ayıklama kancası
   window.__sim = {
     camera: camera,
+    target: function () { return controls.target; },
     setFocus: setFocus,
     raycaster: raycaster,
     planets: planets,
@@ -3988,14 +3982,24 @@
     getPhotons: function () { return photons; },
     getDebris: function () { return debris; },
     makePhoton: makePhoton,
-    // kafesi hemen çözer: base = düz uzaydaki adres, pos = çizilen yer (dalgasız),
-    // drawn = dalgayla birlikte ekrana giden köşeler
-    lattice: function () {
-      var S = collectWarpSources();
-      updateWarpCage(S);
-      return { base: warpCage.base, pos: cagePos, drawn: warpCage.geo.attributes.position.array,
-        src: S, seg: CAGE_SEG, c: C_LIGHT, addRipple: addRipple,
-        wave: function (x, y, z) { waveShift(ripples[ripples.length - 1], x, y, z); return [_wx, _wy, _wz]; } };
+    // kafesi istenen merkez ve yarı-boyla hemen çözer (dünya koordinatında):
+    // base = düz uzaydaki adres, pos = çizilen yer (dalgasız), drawn = ekrana giden
+    lattice: function (center, half) {
+      center = center || ORIGIN;
+      var c = makeCage(), S = collectWarpSources(center);
+      cageGroup.remove(c.lines);
+      c.half = half || CAGE_HALF;
+      for (var i = 0; i < c.pos.length; i++) c.pos[i] = c.unit[i] * c.half;
+      solveCage(c, S, center, false);
+      var keep = [], C = [center.x, center.y, center.z];
+      for (var v = 0; v < c.count; v++) if (c.fade[v] > 0) keep.push(3 * v, 3 * v + 1, 3 * v + 2);
+      function pick(fn) { return Float64Array.from(keep, function (q) { return fn(q) + C[q % 3]; }); }
+      return {
+        base: pick(function (q) { return c.unit[q] * c.half; }), pos: pick(function (q) { return c.pos[q]; }),
+        drawn: pick(function (q) { return c.arr[q]; }), src: S, c: C_LIGHT, addRipple: addRipple,
+        view: function () { return cages.map(function (g) { return { half: g.half, opacity: g.lines.material.opacity, center: cageCenter.clone() }; }); },
+        wave: function (x, y, z) { waveShift(ripples[ripples.length - 1], x, y, z); return [_wx, _wy, _wz]; }
+      };
     },
     memory: function () { return renderer.info.memory; }, // sızıntı denetimi
     sun: function () { return sunBody; }, editApply: editApply, // test: fizik düzenleme
