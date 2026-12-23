@@ -1,5 +1,28 @@
 # Sürüm Geçmişi
 
+## v22 — Fizik düzeltmeleri (2026-12-23)
+
+Her madde kuramdan ya da bağımsız bir çözümden hesaplanan değerle ölçüldü:
+
+| # | Hata (ölçülen) | Düzeltme |
+|---|----------------|----------|
+| 1 | Güneş merkeze çakılıydı; hiçbir cisim onu çekemiyordu (0.2 M☉ yıldız eklenince Dünya 150 sim-s'de 10.4 birim sapıyordu) | Güneş'in ivmesi hesaplanıp çerçeveden çıkarılır; eylemsiz N-cisim referansıyla fark < 2 birim |
+| 2 | Işık yolu güçlü alanda sapmayı ~%8 az veriyordu (21.6° / kesin 23.5°); kuram değeri yutulan ışının geçişiyle hesaplanıyordu | Kesin Schwarzschild eğriliği; ölçüm ve kuram aynı ışına ait |
+| 3 | Aylar gezegenin kütlesinden bağımsız dönüyordu | ω ∝ √(M+m) |
+| 4 | Ay'ın hızı 5.5 km/s'ydi (gerçek 1.02) — serbest kalan aylar fırlıyordu | Hız gerçek yörünge yarıçapından |
+| 5 | Periyot ve yörünge, hız/kütle değişse de başlangıç değerini gösteriyordu | Anlık a, e ve periyot; bağlı değilse "kaçıyor" |
+| 6 | Saatler yalnız Güneş'in potansiyelini görüyordu; yandaki kara delik etkisizdi | Tüm cisimlerin potansiyeli toplanır |
+| 7 | Kara delikler birbirinin ve Güneş'in içinden geçiyordu | Birleşme (≤ %4.8 ışınım) ve Güneş'i yutma |
+| 8 | Güneş'e düşen yıldızın kütlesi yok oluyordu | Kütle ve momentum Güneş'e katılır |
+| 9 | Dünya'ya çarpan yıldız parçalanıyordu | Dünya da aynı kurallara uyar |
+| 10 | Enkaz, cismin hızının %40'ıyla geride kalıyordu | Ortalama hız = cismin hızı |
+| 11 | Çarpışma enerjisi göreli değil mutlak hızdan hesaplanıyordu | ½μv² (indirgenmiş kütle, göreli hız) |
+| 12 | Çok yüksek zaman hızında Merkür yok oluyordu | Dilim ≤ 1 sim-saniye, hız ≤ 10 yıl/sn |
+| 13 | Merkür deviniminin ölçümü adım boyuna göre oynuyordu; kuram değeri gösterilmiyordu | Geçiş anı ara değerlenir; panelde kesin GR değeri (7.9°) |
+
+- Meteorlar birbirini, yıldıza çevrilen aylar gezegenleri çeker.
+- 14 yeni fizik testi: `node tests/regression.js fizik` (toplam 32).
+
 ## v21 — Çarpışma, değiştirme ve etiket düzeltmeleri (2026-12-23)
 
 | # | Hata | Çözüm |

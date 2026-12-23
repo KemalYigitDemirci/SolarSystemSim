@@ -791,6 +791,22 @@
 
   // Merkür: eliptik başlangıç durumu + GR devinim bayrağı (1PN düzeltmesi
   // planetAccel içinde uygulanır) + enberi kayması ölçümü.
+  // Tur başına enberi kayması (derece), kesin Schwarzschild yörüngesi:
+  // enberi rp ve açısal momentum L'den. İlk mertebe formül 6πGM/c²a(1−e²)
+  // bu abartılı c ile ~%5 az verir. du/dφ kübiğinin kökleri: u1 (enöte) <
+  // up (enberi) < u3; Δφ = 2∫dθ/√(r_s(u3 − u)) − 2π
+  function exactPrecession(rp, L) {
+    var rs = 2 * G * M_SUN / (C_PREC * C_PREC), S = 1 / rs, up = 1 / rp;
+    var q = S - up;
+    var u1 = (q - Math.sqrt(q * q + 4 * (up * q - C_PREC * C_PREC / (L * L)))) / 2;
+    var u3 = q - u1, N = 100, sum = 0;
+    for (var i = 0; i < N; i++) {
+      var u = (up + u1) / 2 + (up - u1) / 2 * Math.sin(((i + 0.5) / N - 0.5) * Math.PI);
+      sum += 1 / Math.sqrt(rs * (u3 - u));
+    }
+    return (2 * sum * Math.PI / N - 2 * Math.PI) * 180 / Math.PI;
+  }
+
   (function initMercury() {
     // a=210, e=0.2056 (gerçek dışmerkezlik): enöte 253, Venüs 400'de
     var aSemi = 210, e = 0.2056;
@@ -804,21 +820,29 @@
     mercury.trail = new Trail(0xff88aa, 700, 0.5);
     mercury.lastPeriAngle = null;
     mercury.prevRadial = 0;
+    mercury.prevPos = mercury.pos.clone();
+    var _pv = new THREE.Vector3();
     mercury.update = function (t) {
       this.mesh.position.copy(this.pos);
       this.mesh.rotation.y = t * 0.4;
-      // enberi tespiti: radyal hız − → + işaret değiştirir
+      // enberi tespiti: radyal hız − → + işaret değiştirir; geçiş anı iki
+      // adım arasında ara değerlenir (yoksa ölçüm ±0.5° oynuyordu)
       var radial = this.pos.dot(this.vel);
       if (this.prevRadial < 0 && radial >= 0) {
-        var ang = Math.atan2(this.pos.z, this.pos.x) * 180 / Math.PI;
+        var back = -radial / (radial - this.prevRadial); // [-1, 0]: son adımın kesri
+        var qx = this.pos.x + (this.pos.x - this.prevPos.x) * back;
+        var qz = this.pos.z + (this.pos.z - this.prevPos.z) * back;
+        var ang = Math.atan2(qz, qx) * 180 / Math.PI;
         if (this.lastPeriAngle !== null) {
           var drift = ((ang - this.lastPeriAngle + 540) % 360) - 180;
+          var theory = exactPrecession(this.pos.length(), _pv.copy(this.pos).cross(this.vel).length());
           $("iPrec").textContent = (drift >= 0 ? "+" : "") + drift.toFixed(1) +
-            "°/tur (Newton: 0°)";
+            "°/tur (GR: " + theory.toFixed(1) + "° · Newton: 0°)";
         }
         this.lastPeriAngle = ang;
       }
       this.prevRadial = radial;
+      this.prevPos.copy(this.pos);
     };
   })();
 
@@ -826,6 +850,26 @@
   // Tüm gezegenler (ve sonradan eklenen yıldız/kara delik gibi cisimler)
   // Güneş + birbirleri + kütleli meteorların çekimini hisseder.
   var _paTmp = new THREE.Vector3();
+  // Sahnenin merkezi Güneş'tir, ama Güneş de çekilir (Newton'un 3. yasası).
+  // Güneş-merkezli çerçeve bu yüzden ivmelidir: Güneş'in kendi ivmesi
+  // hesaplanır ve herkesten çıkarılır (dolaylı terim). Sonuç, Güneş'in
+  // serbestçe hareket ettiği eylemsiz çerçevedekiyle birebir aynıdır.
+  var _sunAcc = new THREE.Vector3();
+  function pullOnSun(pos, m) {
+    var r2 = Math.max(pos.lengthSq(), R_SUN * R_SUN);
+    _sunAcc.addScaledVector(pos, G * m / (r2 * Math.sqrt(r2)));
+  }
+  function updateSunAccel() {
+    _sunAcc.set(0, 0, 0);
+    if (!centralOn) return; // Güneş yoksa çerçeve zaten eylemsiz
+    for (var i = 0; i < planets.length; i++) pullOnSun(planets[i].pos, planets[i].m);
+    for (var j = 0; j < moons.length; j++) if (heavyMoon(moons[j])) pullOnSun(moons[j].pos, moons[j].m);
+    for (var k = 0; k < meteors.length; k++) pullOnSun(meteors[k].pos, meteors[k].mass);
+  }
+  // yıldıza/kara deliğe çevrilen ay gezegenleri de çeker; sıradan ayların
+  // katkısı (GM < 0.01) ölçülemeyecek kadar küçüktür
+  function heavyMoon(mn) { return G * mn.m > 0.01; }
+
   function planetAccel(p, out) {
     var r2 = Math.max(p.pos.lengthSq(), 40);
     var r = Math.sqrt(r2);
@@ -837,7 +881,7 @@
       var lz = p.pos.x * p.vel.y - p.pos.y * p.vel.x;
       f *= 1 + 3 * (lx * lx + ly * ly + lz * lz) / (C_PREC * C_PREC * r2);
     }
-    out.copy(p.pos).multiplyScalar(f);
+    out.copy(p.pos).multiplyScalar(f).sub(_sunAcc);
     // TAM FİZİK: hiçbir kısıtlama yok — her cisim herkesi çeker.
     // Kütleler gerçek oranlardadır (Jüpiter/Güneş ≈ 1/1048, Dünya/Güneş
     // ≈ 1/333 000); abartılı kütlelerde sistem kendini dağıtıyordu (v7, v16).
@@ -848,9 +892,16 @@
       var d2 = Math.max(_paTmp.lengthSq(), (p.R + q.R) * (p.R + q.R));
       out.add(_paTmp.normalize().multiplyScalar(G * q.m / d2));
     }
+    for (var mj = 0; mj < moons.length; mj++) {
+      var mn = moons[mj];
+      if (mn.parent === p || !heavyMoon(mn)) continue; // kendi ayı: analitik ikili
+      _paTmp.copy(mn.pos).sub(p.pos);
+      var d2n = Math.max(_paTmp.lengthSq(), (p.R + mn.R) * (p.R + mn.R));
+      out.add(_paTmp.normalize().multiplyScalar(G * mn.m / d2n));
+    }
     for (var j = 0; j < meteors.length; j++) {
       _paTmp.copy(meteors[j].pos).sub(p.pos);
-      var d2m = Math.max(_paTmp.lengthSq(), 1);
+      var d2m = Math.max(_paTmp.lengthSq(), p.R * p.R); // accelAt ile aynı: etki = tepki
       out.add(_paTmp.normalize().multiplyScalar(G * meteors[j].mass / d2m));
     }
     return out;
@@ -863,10 +914,12 @@
     for (var s = 0; s < n; s++) {
       var i;
       // tüm ivmeler aynı zaman diliminden (simetrik hız-Verlet)
+      updateSunAccel();
       for (i = 0; i < planets.length; i++) planetAccel(planets[i], planets[i]._a1);
       for (i = 0; i < planets.length; i++) {
         planets[i].pos.addScaledVector(planets[i].vel, h).addScaledVector(planets[i]._a1, 0.5 * h * h);
       }
+      updateSunAccel();
       for (i = 0; i < planets.length; i++) {
         planetAccel(planets[i], planets[i]._a2);
         planets[i].vel.addScaledVector(planets[i]._a1.add(planets[i]._a2), 0.5 * h);
@@ -921,14 +974,65 @@
     }
   }
 
-  var earthSkimAt = -Infinity;
+  // Güneş'e düşen kütle Güneş'e katılır. Güneş çerçevenin merkezi olduğundan
+  // kazandığı hız (dv = m·u/M) diğer her şeyin hızından çıkarılır.
+  function absorbIntoSun(m, u) {
+    M_SUN += m;
+    sunBody.m = M_SUN;
+    var dv = u.clone().multiplyScalar(m / M_SUN);
+    if (dv.length() < 1e-6) return;
+    planets.forEach(function (p) { p.vel.sub(dv); });
+    meteors.forEach(function (mt) { mt.vel.sub(dv); });
+    debris.forEach(function (d) { d.vel.sub(dv); });
+    [asteroidBelt, kuiperBelt].forEach(function (b) {
+      for (var i = 0; i < b.count * 3; i += 3) {
+        b.vel[i] -= dv.x; b.vel[i + 1] -= dv.y; b.vel[i + 2] -= dv.z;
+      }
+    });
+  }
+
+  // İki kara delik birleşir: momentum korunur, kütlenin bir kısmı
+  // kütleçekim dalgası olarak ışınır. Dönmeyen delikler için sayısal
+  // göreliliğe uydurulmuş bağıntı: E/M = 0.0572η + 0.543η²,
+  // η = m₁m₂/(m₁+m₂)² → eşit kütlelerde %4.8 (GW150914 ile uyumlu).
+  function mergeBlackHoles(A, B) {
+    var big = A.m >= B.m ? A : B, small = big === A ? B : A;
+    var total = A.m + B.m, f = small.m / total, eta = f * (1 - f);
+    var radiated = 0.0572 * eta + 0.543 * eta * eta;
+    big.pos.lerp(small.pos, f);
+    big.vel.lerp(small.vel, f);
+    big.m = total * (1 - radiated);
+    setBHRadius(big);
+    big.mesh.position.copy(big.pos);
+    addFlash(big.pos, 20);
+    [6, 4.5, 3].forEach(function (amp, i) { addRipple(big.pos.x, big.pos.z, amp, i * 1.5); });
+    moons.forEach(function (mn) { if (mn.parent === small) mn.parent = big; });
+    var wasFocused = focusBody === small;
+    removeBody(small);
+    if (wasFocused) setFocus(big, true);
+    setEvent("⚫⚫ " + big.name + " ile " + small.name + " BİRLEŞTİ — " +
+      fmtExp(total * radiated * SI.M * 9e16, "J") + " kütleçekim dalgası olarak yayıldı");
+  }
+
+  // Güneş'e dalan kara delik onu yutar (momentum korunur)
+  function swallowSun(bh) {
+    addFlash(ORIGIN, 160);
+    [6, 4.5, 3].forEach(function (amp, i) { addRipple(0, 0, amp, i * 1.5); });
+    absorbInto(bh, M_SUN, ORIGIN);
+    removeSun();
+    setEvent("⚫ " + bh.name + " GÜNEŞ'İ YUTTU — gezegenler artık kara deliğin çevresinde");
+  }
+
   function handlePlanetCollisions(h) {
-    // Güneş'le çarpışma (kara delik olay ufkuna sığmaz, geçip gider)
     if (centralOn) {
       for (var i = planets.length - 1; i >= 0; i--) {
         var p = planets[i];
-        if (!p.isBH && sweptHit(p.pos, p.vel, h, ORIGIN, null, 0, R_SUN + p.R)) {
-          explodePlanet(p, true);
+        if (sweptHit(p.pos, p.vel, h, ORIGIN, null, 0, R_SUN + p.R)) {
+          if (p.isBH) swallowSun(p);
+          else {
+            explodePlanet(p, true);
+            absorbIntoSun(p.m, p.vel);
+          }
           return; // dizi değişti; adım başına bir felaket yeter
         }
       }
@@ -938,17 +1042,9 @@
       for (var b2 = a + 1; b2 < planets.length; b2++) {
         var A = planets[a], B = planets[b2];
         if (!sweptHit(A.pos, A.vel, h, B.pos, B.vel, 0, A.R + B.R)) continue;
+        if (A.isBH && B.isBH) { mergeBlackHoles(A, B); return; }
         if (A.isBH || B.isBH) {
           var bh = A.isBH ? A : B, prey = A.isBH ? B : A;
-          if (prey.isBH) continue; // iki kara delik: iç içe geçip devam ederler
-          if (prey === earth) {
-            // temas sürerken aynı olayı her adımda basma
-            if (simTime - earthSkimAt > 5) {
-              setEvent("⚫ Dünya olay ufkunu kıl payı sıyırdı! (referans çerçevesi korunur)");
-            }
-            earthSkimAt = simTime;
-            continue;
-          }
           absorbInto(bh, prey.m, prey.vel);
           addFlash(prey.pos, 9);
           addRipple(prey.pos.x, prey.pos.z, 2.5);
@@ -957,13 +1053,12 @@
           setEvent("⚫ " + prey.name + " kara delik tarafından YUTULDU — olay ufku büyüdü (m=" + bh.m.toFixed(0) + ")");
           return;
         }
+        // hafif olan parçalanır (Dünya dahil: eskiden Dünya'ya çarpan yıldız
+        // parçalanıyordu). Yıldız kurbanın tamamını, gezegen yarısını alır.
         var victim = A.m <= B.m ? A : B;
         var other = victim === A ? B : A;
-        if (victim === earth) { victim = other; other = earth; }
-        if (victim === earth) return; // iki taraf da Dünya olamaz
-        // kurbanın kütlesinin yarısı çarpılan cisme katılır (momentum korunur)
-        absorbInto(other, victim.m * 0.5, victim.vel);
-        explodePlanet(victim, false);
+        explodePlanet(victim, false, other);
+        absorbInto(other, victim.m * (other.isStar ? 1 : 0.5), victim.vel);
         setEvent("💥 " + other.name + " ile çarpışma: " + victim.name + " parçalandı!");
         return;
       }
@@ -1008,12 +1103,16 @@
       : 2 * Math.PI * Math.sqrt(Math.pow(rPhys, 3) / (G * Math.max(parent.m, 1e-6)));
     var om = 2 * Math.PI / Tmoon;
     if (def.retro) om = -om; // retrograd yörünge (Triton)
+    var m0 = parent.m + def.m;
     var inc = THREE.MathUtils.degToRad(def.incDeg);
     var sinI = Math.sin(inc), cosI = Math.cos(inc);
     var mn = {
       name: def.name,
       m: def.m, R: def.R,
-      parent: parent, orbitR: def.r, orbitPhys: rPhys, Tmoon: Tmoon,
+      parent: parent, orbitR: def.r, orbitPhys: rPhys, theta: def.phase,
+      // Kepler: ω ∝ √(M+m). Gezegenin (ya da ayın) kütlesi değişince, ya da ay
+      // yeni bir cisme bağlanınca periyot da değişir.
+      omega: function () { return om * Math.sqrt((this.parent.m + this.m) / m0); },
       vis: def.Rkm ? def.R * SI.L / 1000 / def.Rkm : R_VIS,
       pos: new THREE.Vector3(),
       vel: new THREE.Vector3(),
@@ -1032,8 +1131,9 @@
       R0: def.R,
       trail: new Trail(0x9fb6d4, 120, 0.3),
       isMoon: true,
-      update: function (t) {
-        var a = om * t + def.phase;
+      update: function (t, dt) {
+        var w = this.omega();
+        var a = this.theta = (this.theta + w * (dt || 0)) % (2 * Math.PI);
         this.pos.set(
           Math.cos(a) * def.r,
           Math.sin(a) * def.r * sinI,
@@ -1043,7 +1143,7 @@
           -Math.sin(a),
           Math.cos(a) * sinI,
           Math.cos(a) * cosI
-        ).multiplyScalar(om * def.r).add(this.parent.vel);
+        ).multiplyScalar(w * rPhys).add(this.parent.vel); // yörünge yarıçapı görselde büyütülmüş, hız gerçek
         this.mesh.position.copy(this.pos);
         this.mesh.rotation.y = -a;
       }
@@ -1337,7 +1437,7 @@
     var cme = { dir: dir, r: R_SUN + 15, speed: 45, sprite: sp, hitDone: {} };
     cmes.push(cme);
     flare = Math.min(1, flare + 0.5);
-    spawnDebris(dir.clone().multiplyScalar(R_SUN + 5), dir.clone().multiplyScalar(30), 20, 12, 6);
+    spawnDebris(dir.clone().multiplyScalar(R_SUN + 5), dir.clone().multiplyScalar(12), 20, 12, 6);
     setEvent("☀ GÜNEŞ FIRTINASI! Koronal kütle atımı " +
       (targetPlanet ? targetPlanet.name + " yönünde" : "uzaya") + " fırladı");
     return cme;
@@ -1462,7 +1562,7 @@
     var np = _bp.n, px = _bp.x, py = _bp.y, pz = _bp.z, ph2 = _bp.h2;
     var ns_ = _bs.n, sx = _bs.x, sy = _bs.y, sz = _bs.z, sgm = _bs.gm, ssoft = _bs.soft;
     var GMs = centralOn ? G * M_SUN : 0, deadR = R_SUN + 3;
-    var ns = Math.min(8, Math.max(1, Math.ceil(dt / 0.8))), hs = dt / ns;
+    var ns = Math.min(16, Math.max(1, Math.ceil(dt / 0.8))), hs = dt / ns;
     for (var i = belt.count - 1; i >= 0; i--) {
       var ix = i * 3;
       var x = pos[ix], y = pos[ix + 1], z = pos[ix + 2];
@@ -1488,7 +1588,7 @@
       for (var ss = 0; ss < ns; ss++) {
         if (ss > 0) { r2 = x * x + y * y + z * z; r = Math.sqrt(r2); }
         var fc = -GMs / (r2 * r);
-        var ax = x * fc, ay = y * fc, az = z * fc;
+        var ax = x * fc - _sunAcc.x, ay = y * fc - _sunAcc.y, az = z * fc - _sunAcc.z;
         for (var sj = 0; sj < ns_; sj++) {
           var ex = sx[sj] - x, ey = sy[sj] - y, ez = sz[sj] - z;
           var e2 = ex * ex + ey * ey + ez * ez + ssoft[sj]; // yumuşatma
@@ -1672,8 +1772,8 @@
   // kütleçekim dalgaları ışık hızında yayılır (C_LIGHT)
   var RIPPLE_SPEED = C_LIGHT, RIPPLE_SIGMA = 50, RIPPLE_H = 0.9; // h ≈ RIPPLE_H·amp/r
 
-  function addRipple(x, z, amp) {
-    ripples.push({ x: x, z: z, t0: simTime, amp: amp * 6 }); // 10× ölçek genliği
+  function addRipple(x, z, amp, delay) {
+    ripples.push({ x: x, z: z, t0: simTime + (delay || 0), amp: amp * 6 }); // 10× ölçek genliği
     if (ripples.length > 12) ripples.shift();
   }
 
@@ -1684,9 +1784,10 @@
   }
 
   // ---------- İvme alanı ----------
-  // Meteor/foton için: Güneş + gezegenler + Ay
+  // Meteor/enkaz için: Güneş + gezegenler + aylar + diğer meteorlar,
+  // Güneş-merkezli çerçevede (self: ivmesi hesaplanan meteorun kendisi)
   var _acc = new THREE.Vector3(), _tmp = new THREE.Vector3();
-  function accelAt(p) {
+  function accelAt(p, self) {
     if (centralOn) {
       _tmp.copy(p).negate();
       var d2c = Math.max(_tmp.lengthSq(), 40);
@@ -1698,7 +1799,7 @@
     for (var i = 0; i < planets.length; i++) {
       var pl = planets[i];
       _tmp.copy(pl.pos).sub(p);
-      d2 = Math.max(_tmp.lengthSq(), pl.R * pl.R * 0.5);
+      d2 = Math.max(_tmp.lengthSq(), pl.R * pl.R);
       _acc.add(_tmp.normalize().multiplyScalar(G * pl.m / d2));
     }
     for (var j = 0; j < moons.length; j++) {
@@ -1707,7 +1808,13 @@
       d2 = Math.max(_tmp.lengthSq(), 0.1);
       _acc.add(_tmp.normalize().multiplyScalar(G * mn.m / d2));
     }
-    return _acc;
+    for (var k = 0; k < meteors.length; k++) {
+      if (meteors[k] === self) continue;
+      _tmp.copy(meteors[k].pos).sub(p);
+      d2 = Math.max(_tmp.lengthSq(), 1);
+      _acc.add(_tmp.normalize().multiplyScalar(G * meteors[k].mass / d2));
+    }
+    return _acc.sub(_sunAcc);
   }
 
   // ---------- Işık bükülmesi (fotonlar — Eddington deneyi) ----------
@@ -1724,6 +1831,7 @@
       pos: start,
       vel: dirUnit.clone().multiplyScalar(C_LIGHT),
       v0: dirUnit.clone(),
+      r0: start.length(),
       minB: start.length(), // Güneş'e en yakın geçiş (vuruş parametresi ölçümü)
       traveled: 0,
       mesh: mesh,
@@ -1744,26 +1852,40 @@
     setEvent("💡 Işık demeti Güneş'e doğru gönderildi — bükülmeyi izleyin");
   }
 
+  // En yakın geçişi r0 olan ışığın kesin Schwarzschild sapması (radyan):
+  // α = 2∫dθ/√(1 − (r_s/r0)(1+s+s²)/(1+s)) − π, s = sinθ. Zayıf alanda 4GM/c²r0.
+  function schwarzschildDeflection(r0, rs) {
+    var N = 200, sum = 0;
+    for (var i = 0; i < N; i++) {
+      var s = Math.sin((i + 0.5) / N * Math.PI / 2);
+      var q = 1 - (rs / r0) * (1 + s + s * s) / (1 + s);
+      if (q <= 0) return Infinity; // foton küresinin içi
+      sum += 1 / Math.sqrt(q);
+    }
+    return sum * Math.PI / N - Math.PI;
+  }
+
   function finishPhoton(i, absorbedBy) {
     var ph = photons[i];
     scene.remove(ph.mesh);
     fadingTrails.push(ph.trail);
     var beam = ph.beam;
     beam.remaining--;
-    if (ph.minB < beam.minB) beam.minB = ph.minB;
     if (absorbedBy) beam.absorbed++;
     else {
-      var def = THREE.MathUtils.radToDeg(ph.v0.angleTo(ph.vel.clone().normalize()));
-      if (def > beam.maxDef) beam.maxDef = def;
+      var def = THREE.MathUtils.radToDeg(ph.v0.angleTo(ph.vel));
+      // kuramla karşılaştırma, en çok sapan ışının KENDİ en yakın geçişiyle
+      // yapılır (eskiden yutulan ışınınki kullanılıyordu)
+      if (def > beam.maxDef) { beam.maxDef = def; beam.minB = ph.minB; beam.r0 = ph.r0; }
     }
     if (beam.remaining === 0) {
       var msg = "💡 Işık geçti — ölçülen sapma: " + beam.maxDef.toFixed(1) + "°";
-      // GR öngörüsü α = 4GM/c²b ile karşılaştır (b: ölçülen en yakın geçiş)
-      if (beam.minB < 1600 && beam.maxDef > 0.05) {
-        var bEff = Math.max(beam.minB, R_SUN);
-        var theory = THREE.MathUtils.radToDeg(4 * G * M_SUN / (C_LIGHT * C_LIGHT * bEff));
-        msg += " · GR ≈ " + theory.toFixed(1) + "° · Newton ≈ " + (theory / 2).toFixed(1) +
-               "° (b=" + bEff.toFixed(1) + ")";
+      if (centralOn && beam.maxDef > 0.05 && beam.minB < 1600 && beam.r0 > 5 * beam.minB) {
+        var gr = THREE.MathUtils.radToDeg(schwarzschildDeflection(beam.minB, rsSim(M_SUN)));
+        // Newton: c hızıyla geçen parçacığın hiperbolü, e = 1 + r0c²/GM
+        var nw = THREE.MathUtils.radToDeg(2 * Math.asin(1 / (1 + beam.minB * C_LIGHT * C_LIGHT / (G * M_SUN))));
+        msg += " · GR ≈ " + gr.toFixed(1) + "° · Newton ≈ " + nw.toFixed(1) +
+               "° (r₀=" + beam.minB.toFixed(1) + ")";
       }
       if (beam.absorbed > 0) msg += " · " + beam.absorbed + " ışın yutuldu";
       setEvent(msg);
@@ -1771,23 +1893,55 @@
     photons.splice(i, 1);
   }
 
+  // Işığın yön değişimi (birim yol başına). Schwarzschild'de ışık yolunun
+  // kesin eğriliği κ = (3/2)·r_s·sin³α/r²; bunu veren ivme
+  // −(3/2)·r_s·|r×n|²/r⁴ yönünde merkeze doğrudur (n: birim yön). Zayıf
+  // alanda toplam sapma 4GM/c²b, yani Newton'un 2 katıdır; güçlü alanda
+  // foton küresi (1.5 r_s) ve yakalanma (b < 2.6 r_s) kendiliğinden çıkar.
+  // Eski "2 × Newton ivmesi" güçlü alanda sapmayı ~%8 az veriyordu.
+  // Dönüş: güvenli adım uzunluğu (güçlü kaynağa yaklaştıkça kısalır).
+  var _bend = new THREE.Vector3(), _lx = new THREE.Vector3(), _lr = new THREE.Vector3();
+  function bendFrom(center, rs, pos, n) {
+    _lr.copy(pos).sub(center);
+    var r2 = Math.max(_lr.lengthSq(), 1e-4), r = Math.sqrt(r2);
+    var L2 = _lx.copy(_lr).cross(n).lengthSq();
+    _bend.addScaledVector(_lr, -1.5 * rs * L2 / (r2 * r2 * r));
+    return rs > 0.05 ? Math.max(0.05, 0.04 * r) : Infinity;
+  }
+  function lightBend(pos, n) {
+    var step = 1.5;
+    _bend.set(0, 0, 0);
+    if (centralOn) step = Math.min(step, bendFrom(ORIGIN, rsSim(M_SUN), pos, n));
+    for (var i = 0; i < planets.length; i++) step = Math.min(step, bendFrom(planets[i].pos, rsSim(planets[i].m), pos, n));
+    for (var j = 0; j < moons.length; j++) if (heavyMoon(moons[j])) step = Math.min(step, bendFrom(moons[j].pos, rsSim(moons[j].m), pos, n));
+    return step;
+  }
+
   function updatePhotons(dt) {
     if (dt <= 0) return;
-    var n = Math.min(200, Math.max(1, Math.ceil(dt * C_LIGHT / 1.5)));
-    var h = dt / n;
+    var sunCap = Math.max(R_SUN, rsSim(M_SUN));
+    var n = new THREE.Vector3();
     for (var i = photons.length - 1; i >= 0; i--) {
       var ph = photons[i];
-      var dead = false, rNow = 0;
-      for (var s = 0; s < n && !dead; s++) {
-        // ışık jeodeziği: Newton ivmesinin 2 katı, hız daima c
-        ph.vel.addScaledVector(accelAt(ph.pos), 2 * h).setLength(C_LIGHT);
-        ph.pos.addScaledVector(ph.vel, h);
+      var dead = false, rNow = ph.pos.length(), left = C_LIGHT * dt;
+      n.copy(ph.vel).normalize();
+      while (left > 1e-9 && !dead && rNow < 9000) {
+        // vuruş-kayma-vuruş; adım kısa yolda sabit
+        var ds = Math.min(left, lightBend(ph.pos, n));
+        n.addScaledVector(_bend, 0.5 * ds).normalize();
+        ph.pos.addScaledVector(n, ds);
+        lightBend(ph.pos, n);
+        n.addScaledVector(_bend, 0.5 * ds).normalize();
+        ph.vel.copy(n).multiplyScalar(C_LIGHT);
+        left -= ds;
+        var h = ds / C_LIGHT;
         // yutulma her alt adımda, adım boyunca sınanır
         rNow = ph.pos.length();
         if (rNow < ph.minB) ph.minB = rNow;
-        dead = centralOn && sweptHit(ph.pos, ph.vel, h, ORIGIN, null, 0, R_SUN);
+        dead = centralOn && sweptHit(ph.pos, ph.vel, h, ORIGIN, null, 0, sunCap);
         for (var pi = 0; pi < planets.length && !dead; pi++) {
-          dead = sweptHit(ph.pos, ph.vel, h, planets[pi].pos, planets[pi].vel, dt - (s + 1) * h, planets[pi].R);
+          var pl = planets[pi];
+          dead = sweptHit(ph.pos, ph.vel, h, pl.pos, pl.vel, left / C_LIGHT, pl.R);
         }
       }
       ph.mesh.position.copy(ph.pos);
@@ -1833,19 +1987,27 @@
       (d > 0 ? "ileri" : "geri") + (far ? " (uzak gözlemciye göre)" : "");
   }
 
-  function planetClockRate(p) {
-    // gezegen yüzeyindeki saat: Güneş potansiyeli + kendi yüzey potansiyeli
-    var phi = (centralOn ? -G * M_SUN / Math.max(p.pos.length(), R_SUN) : 0)
-              - G * p.m / p.R;
-    return rateOf(phi, p.vel.length());
+  // Bir noktadaki toplam kütleçekim potansiyeli (skip hariç tüm cisimler).
+  // Eskiden yalnız Güneş sayılıyordu: yanı başındaki kara delik ya da
+  // Güneş'in yerine geçen yıldız saatleri hiç etkilemiyordu.
+  function potentialAt(pos, skip) {
+    var phi = centralOn && skip !== sunBody ? -G * M_SUN / Math.max(pos.length(), R_SUN) : 0;
+    for (var i = 0; i < planets.length; i++) {
+      var q = planets[i];
+      if (q !== skip) phi -= G * q.m / Math.max(pos.distanceTo(q.pos), q.R);
+    }
+    for (var j = 0; j < moons.length; j++) {
+      var mn = moons[j];
+      if (mn !== skip && heavyMoon(mn)) phi -= G * mn.m / Math.max(pos.distanceTo(mn.pos), mn.R);
+    }
+    return phi;
   }
-
-  function earthSurfaceRate() { return planetClockRate(earth); }
-  // herhangi bir cismin yüzeyindeki saat (olay ufkunda durur: oran ≥ 0)
+  // herhangi bir cismin (Güneş, gezegen, ay) yüzeyindeki saat
   function bodyClockRate(b) {
-    if (b === sunBody) return rateOf(-G * M_SUN / R_SUN, 0);
-    return Math.max(0, planetClockRate(b));
+    return rateOf(potentialAt(b.pos, b) - G * b.m / b.R, b.vel ? b.vel.length() : 0);
   }
+  // Dünya yok olduysa 0: karşılaştırma uzak gözlemciye göre yapılır
+  function earthSurfaceRate() { return planets.indexOf(earth) >= 0 ? bodyClockRate(earth) : 0; }
 
   function satClockRate(s) {
     // fiziksel saat: gerçek kütleler ve Dünya'nın hızı (uydunun sözde-kütle
@@ -1866,11 +2028,13 @@
     if (dilTimer < 0.3) return;
     dilTimer = 0;
     var g = earthSurfaceRate();
-    var html = "<tr><th>Saat</th><th>" + (g > 1e-9 ? "Dünya'ya göre" : "Uzak gözlemciye göre (Dünya olay ufkunda)") + "</th></tr>";
-    if (centralOn) html += dilRow("Güneş yüzeyi", rateOf(-G * M_SUN / R_SUN, 0), g);
+    var html = "<tr><th>Saat</th><th>" + (g > 1e-9 ? "Dünya'ya göre"
+      : planets.indexOf(earth) >= 0 ? "Uzak gözlemciye göre (Dünya olay ufkunda)"
+      : "Uzak gözlemciye göre (Dünya yok)") + "</th></tr>";
+    if (centralOn) html += dilRow("Güneş yüzeyi", bodyClockRate(sunBody), g);
     planets.forEach(function (p) {
-      if (p === earth) html += g > 1e-9 ? dilRow("Dünya yüzeyi", null, g) : dilRow("Dünya yüzeyi", planetClockRate(p), g);
-      else html += dilRow(p.name, planetClockRate(p), g);
+      if (p === earth) html += g > 1e-9 ? dilRow("Dünya yüzeyi", null, g) : dilRow("Dünya yüzeyi", bodyClockRate(p), g);
+      else html += dilRow(p.name, bodyClockRate(p), g);
     });
     satellites.forEach(function (s) {
       html += dilRow(s.name, satClockRate(s), g);
@@ -1940,18 +2104,23 @@
   debrisPoints.frustumCulled = false;
   scene.add(debrisPoints);
 
+  // Parçalar cismin hızıyla gider ve karşıt çiftler hâlinde saçılır: enkazın
+  // toplam momentumu cisminkine eşittir (eskiden hızın %40'ıyla geride kalıyordu)
   function spawnDebris(center, baseVel, n, speed, life) {
-    for (var i = 0; i < n && debris.length < MAX_DEBRIS; i++) {
+    for (var i = 0; i + 1 < n && debris.length + 1 < MAX_DEBRIS; i += 2) {
       var u = Math.random() * 2 - 1;
       var phi = Math.random() * Math.PI * 2;
       var s = Math.sqrt(1 - u * u);
       var dir = new THREE.Vector3(s * Math.cos(phi), u, s * Math.sin(phi));
-      debris.push({
-        pos: center.clone().addScaledVector(dir, 4),
-        vel: baseVel.clone().multiplyScalar(0.4).addScaledVector(dir, speed * (0.35 + Math.random())),
-        life: life * (0.5 + Math.random() * 0.6),
-        maxLife: life
-      });
+      var v = speed * (0.35 + Math.random());
+      for (var sg = -1; sg <= 1; sg += 2) {
+        debris.push({
+          pos: center.clone().addScaledVector(dir, 4 * sg),
+          vel: baseVel.clone().addScaledVector(dir, v * sg),
+          life: life * (0.5 + Math.random() * 0.6),
+          maxLife: life
+        });
+      }
     }
   }
 
@@ -2002,10 +2171,19 @@
     });
   }
 
-  function explodePlanet(p, intoSun) {
-    var v = p.vel.length();
-    // açığa çıkan enerji: kinetik + (Güneş'e düşmüşse) potansiyel
-    var E = 0.5 * p.m * v * v + (intoSun ? G * M_SUN * p.m / physR(sunBody) : 0);
+  // other: çarpan cisim (gezegen {m, vel} ya da meteor {mass, vel})
+  function explodePlanet(p, intoSun, other) {
+    // Açığa çıkan enerji: ½μv² (μ: indirgenmiş kütle, v: GÖRELİ hız).
+    // Güneş'e düşüşte, büyütülmüş yüzeyden gerçek yüzeye kalan potansiyel
+    // farkı da eklenir (½v² zaten buraya kadarki düşüşü içerir).
+    var v = p.vel.length(), mu = p.m;
+    if (other) {
+      var mo = other.mass || other.m;
+      v = p.vel.distanceTo(other.vel);
+      mu = p.m * mo / (p.m + mo);
+    }
+    var E = 0.5 * mu * v * v + (intoSun
+      ? G * M_SUN * p.m * Math.max(0, 1 / physR(sunBody) - 1 / Math.max(p.pos.length(), 1)) : 0);
     addFlash(p.pos, intoSun ? 26 : 14);
     addRipple(p.pos.x, p.pos.z, 2.2);
     ripples.push({ x: p.pos.x, z: p.pos.z, t0: simTime + 0.25, amp: 1.5 });
@@ -2339,15 +2517,35 @@
 
   // Yörüngelerin merkezi: Güneş; değiştirildiyse sistemdeki en ağır cisim
   // (eskiden Güneş yokken de eski Güneş kütlesi kullanılıyordu)
-  function orbitCenter() {
-    if (centralOn) return { pos: ORIGIN, vel: ORIGIN, mu: G * M_SUN, R: R_SUN };
+  // m: yörüngeye girecek cismin kütlesi — ikili yörüngede μ = G(M + m)
+  function orbitCenter(m) {
+    m = m || 0;
+    if (centralOn) return { body: sunBody, pos: ORIGIN, vel: ORIGIN, mu: G * (M_SUN + m), R: R_SUN };
     var best = null;
     planets.forEach(function (p) { if (!best || p.m > best.m) best = p; });
-    return best ? { pos: best.pos, vel: best.vel, mu: G * best.m, R: best.R } : null;
+    return best ? { body: best, pos: best.pos, vel: best.vel, mu: G * (best.m + m), R: best.R } : null;
+  }
+
+  // Anlık (oskülatör) yörünge öğeleri: yarı büyük eksen a, dışmerkezlik e,
+  // bağlıysa periyot. Merkezdeki cismin kendisi için null.
+  function orbitElements(b) {
+    var c = orbitCenter(b.m);
+    if (!c || c.body === b || !b.vel) return null;
+    var rv = b.pos.clone().sub(c.pos), vv = b.vel.clone().sub(c.vel);
+    var r = rv.length();
+    if (r < 1e-6) return null;
+    var eps = vv.lengthSq() / 2 - c.mu / r;
+    var h2 = rv.cross(vv).lengthSq();
+    // 1PN teriminin potansiyeli (yalnız Merkür'e uygulanır)
+    if (b.isPrec && centralOn) eps -= c.mu * h2 / (C_PREC * C_PREC * r * r * r);
+    var e = Math.sqrt(Math.max(0, 1 + 2 * eps * h2 / (c.mu * c.mu)));
+    if (eps >= 0) return { bound: false, e: e };
+    var a = -c.mu / (2 * eps);
+    return { bound: true, e: e, a: a, T: 2 * Math.PI * Math.sqrt(a * a * a / c.mu) };
   }
   // Noktadaki teğetsel hız: dairesel hızın seçilen yüzdesi
   function orbitalStart(point) {
-    var c = orbitCenter();
+    var c = orbitCenter(settings.newMass);
     if (!c) return { r: Infinity, minR: 0, vel: new THREE.Vector3() };
     var rel = point.clone().sub(c.pos).setY(0);
     var r = rel.length();
@@ -2359,7 +2557,7 @@
   }
 
   function updatePlacePreview(point) {
-    var c = orbitCenter();
+    var c = orbitCenter(settings.newMass);
     var rel = c ? point.clone().sub(c.pos).setY(0) : null;
     var r = c ? rel.length() : 0;
     if (!c || r < c.R + 5 || point.length() > 6200) {
@@ -2517,16 +2715,16 @@
   }
 
   function updateMeteors(dt) {
-    var SUBSTEPS = Math.min(120, Math.max(4, Math.ceil(dt / 0.008)));
+    var SUBSTEPS = Math.max(4, Math.ceil(dt / 0.05)); // dt: en çok 1 sim-saniyelik dilim
     var h = dt / SUBSTEPS;
     for (var i = meteors.length - 1; i >= 0; i--) {
       var m = meteors[i];
       var contact = null;
       if (dt > 0) {
         for (var s = 0; s < SUBSTEPS && !contact; s++) {
-          var a1 = accelAt(m.pos).clone();
+          var a1 = accelAt(m.pos, m).clone();
           m.pos.addScaledVector(m.vel, h).addScaledVector(a1, 0.5 * h * h);
-          var a2 = accelAt(m.pos);
+          var a2 = accelAt(m.pos, m);
           m.vel.addScaledVector(a1.add(a2), 0.5 * h);
           contact = meteorContact(m, h, dt - (s + 1) * h);
         }
@@ -2541,6 +2739,7 @@
         addFlash(m.pos, 10 + m.mass / 10);
         addRipple(m.pos.x, m.pos.z, 1.5 + m.mass / 40);
         flare = Math.min(1, flare + 0.3); // küçük güneş parlaması
+        absorbIntoSun(m.mass, m.vel);
         setEvent("☀ Meteor Güneş'e düştü — parlama tetiklendi!");
         removeMeteor(i);
         continue;
@@ -2555,9 +2754,9 @@
           continue;
         }
         // yeterince ağır meteor küçük bir gezegeni paramparça eder
-        if (m.mass >= Math.max(30, hit.m * 2) && hit !== earth) {
+        if (m.mass >= Math.max(30, hit.m * 2)) {
           removeMeteor(i);
-          explodePlanet(hit, false);
+          explodePlanet(hit, false, m);
           continue;
         }
         // ÇARPMANIN CİSME ETKİSİ: kütle katımı, momentum tepmesi, ısınma
@@ -2567,7 +2766,7 @@
         hit.heat = 1;
         addFlash(m.pos, 4 + m.mass / 15);
         addRipple(m.pos.x, m.pos.z, 1 + m.mass / 60);
-        spawnDebris(m.pos, m.vel.clone().multiplyScalar(0.3), 14, 18, 6);
+        spawnDebris(m.pos, hit.vel, 14, 18, 6);
         setEvent("💥 Meteor " + hit.dat + " çarptı! Kütle +" + fmtMass(m.mass * 0.5) +
           ", yüzey közlendi, yörünge tepme aldı");
         removeMeteor(i);
@@ -2577,7 +2776,7 @@
         var hitMoon = contact.body;
         addFlash(m.pos, 2.5);
         addRipple(m.pos.x, m.pos.z, 0.6);
-        spawnDebris(m.pos, m.vel, 10, 5, 2);
+        spawnDebris(m.pos, hitMoon.vel, 10, 5, 2);
         setEvent("💥 Meteor " + hitMoon.name + " uydusuna çarptı!");
         removeMeteor(i);
         continue;
@@ -2690,35 +2889,25 @@
     var b = focusBody;
     $("fcName").textContent = b.name;
     updateKindUI(b);
-    $("fcOrbit").textContent = b === sunBody ? "merkez"
-      : b.isMoon ? b.parent.name + " + " + fmtLen(b.orbitPhys) + " (görselde büyütülmüş)"
-      : b.orbitR ? (b.orbitR / 580).toFixed(2) + " AU sim" +
-          (b.aAU ? " · gerçek " + b.aAU + " AU" : " (başlangıç)")
-      : fmtLen(b.pos.length()) + " (anlık)";
+    // aylar analitik; diğerlerinde yörünge anlık konum ve hızdan hesaplanır
+    // (eskiden hız/kütle değişse de başlangıç değerleri gösteriliyordu)
+    var el = b === sunBody || b.isMoon ? null : orbitElements(b);
+    $("fcOrbit").textContent = b.isMoon ? b.parent.name + " + " + fmtLen(b.orbitPhys) + " (görselde büyütülmüş)"
+      : !el ? "merkez"
+      : el.bound ? (el.a / 580).toFixed(2) + " AU · e=" + el.e.toFixed(2) +
+          (b.aAU ? " · gerçek " + b.aAU + " AU" : "")
+      : "açık yörünge · e=" + el.e.toFixed(2);
     var v = b.vel ? b.vel.length() : 0;
     $("fcSpeed").textContent = fmtSpeed(v);
     $("fcMass").textContent = fmtMassUnit(b.m);
-    var rate;
-    if (b === sunBody) rate = rateOf(-G * M_SUN / R_SUN, 0);
-    else if (b.isMoon) {
-      // fiziksel saat: gerçek kütleler + ebeveynin hızı (sözde-kütle hızı hariç)
-      rate = rateOf((centralOn ? -G * M_SUN / b.pos.length() : 0)
-                    - G * b.parent.m / b.orbitR
-                    - G * b.m / b.R, b.parent.vel ? b.parent.vel.length() : 0);
-    } else rate = planetClockRate(b);
-    $("fcClock").textContent = b === earth ? "referans" : clockRelText(rate, earthSurfaceRate());
+    $("fcClock").textContent = b === earth ? "referans" : clockRelText(bodyClockRate(b), earthSurfaceRate());
 
     // ek fizik: periyot, kaçış hızı, yüzey çekimi, Schwarzschild yarıçapı
     var T = null;
-    if (b.isMoon) T = b.Tmoon;
-    else if (b !== sunBody && b.orbitR) T = 2 * Math.PI * Math.sqrt(Math.pow(b.orbitR, 3) / (G * M_SUN));
-    else if (b !== sunBody && centralOn) {
-      // serbest cisim: anlık durumdan yarı-büyük eksen (vis-viva)
-      var inv = 2 / b.pos.length() - v * v / (G * M_SUN);
-      if (inv > 0) T = 2 * Math.PI * Math.sqrt(Math.pow(1 / inv, 3) / (G * M_SUN));
-    }
+    if (b.isMoon) T = 2 * Math.PI / Math.abs(b.omega());
+    else if (el && el.bound) T = el.T;
     $("fcPeriod").textContent = T ? fmtTime(T) +
-      (b.Treal && Math.abs(b.Treal * 31557600 / (T * SI.T) - 1) > 0.02 ? " sim · gerçek " + b.Treal + " yıl" : "") : "—";
+      (b.Treal && Math.abs(b.Treal * 31557600 / (T * SI.T) - 1) > 0.02 ? " sim · gerçek " + b.Treal + " yıl" : "") : el ? "kaçıyor" : "—";
     // yüzey nicelikleri SI kütle, FİZİKSEL yarıçap (görsel büyütme hariç)
     // ve gerçek G ile hesaplanır; kara delikte yarıçap olay ufkudur
     var mKg = b.m * SI.M, rM = b.isBH ? 2 * SI.G * mKg / 9e16 : physR(b) * SI.L;
@@ -3068,8 +3257,10 @@
   });
 
   // Zaman hızı adımları (araç çubuğu − / +)
+  // Üstünde yörüngeler doğru çözülemez (Merkür Güneş'e savruluyordu)
+  var MAX_RATE = 10 * 31557600 / SI.T; // 10 yıl/sn
   function setTimeScale(v) {
-    v = Math.max(0, v);
+    v = Math.max(0, Math.min(v, MAX_RATE));
     settings.timeScale = v;
     $("timeScale").value = v;
     if (document.activeElement !== $("timeScaleV")) $("timeScaleV").value = fmtRate(v);
@@ -3540,8 +3731,9 @@
   var MAX_SLICE = 0.1, MAX_SLICES = 64;
   function stepPhysics(dt) {
     var n = Math.min(MAX_SLICES, Math.max(1, Math.ceil(dt / MAX_SLICE - 1e-9)));
+    n = Math.max(n, Math.ceil(dt)); // dilim hiçbir zaman 1 sim-saniyeyi aşmaz (Merkür turunun 1/135'i)
     var h = dt / n;
-    var hMax = Math.max(0.004, dt / 100); // kare başına en çok ~100 Verlet adımı
+    var hMax = Math.max(0.004, dt / 100); // kare başına ~100 Verlet adımı
     for (var s = 0; s < n; s++) {
       simTime += h;
       // N-cisim: tüm gezegenler + eklenen cisimler birbirini çeker
@@ -3590,7 +3782,7 @@
       // öz-zaman farkı. Eskiden yalnız İYU izleniyordu; yapay uydular
       // kaldırılınca gösterge hep +0.00 s'de kalıyordu.
       if (tauBody && tauBody === focusBody && tauBody.vel) {
-        tauDelta += (bodyClockRate(tauBody) - earthSurfaceRate()) * dt;
+        tauDelta += (bodyClockRate(tauBody) - (earthSurfaceRate() || 1)) * dt;
       }
 
       if (settings.showTrails) {
@@ -3691,6 +3883,9 @@
     getFocusList: function () { return focusList; },
     launchMeteor: launchMeteor, launchCME: launchCME, // test/hata ayıklama
     getMeteors: function () { return meteors; },
+    getPhotons: function () { return photons; },
+    getDebris: function () { return debris; },
+    makePhoton: makePhoton,
     memory: function () { return renderer.info.memory; }, // sızıntı denetimi
     sun: function () { return sunBody; }, editApply: editApply, // test: fizik düzenleme
     tick: tick // test: sabit dt ile elle adım at

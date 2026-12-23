@@ -73,11 +73,11 @@ kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
   içine girmez, ufuk yüzeyine yığılır.
 - **Merkür'ün enberi devinimi:** Eliptik yörünge + GR 1PN düzeltmesi
   (a = −GM/r²·(1 + 3L²/c²r²)); enberi her turda kayar, pembe iz rozet deseni
-  çizer, kayma canlı ölçülür (~+14°/tur, abartılı). Newton'un açıklayamadığı
+  çizer, kayma canlı ölçülür (~+7.9°/tur, abartılı; kesin Schwarzschild değeriyle uyuşur). Newton'un açıklayamadığı
   bu kayma (gerçekte 43″/yüzyıl) GR'nin ilk büyük doğrulamasıydı.
 - **Işık bükülmesi (L):** Foton demeti Güneş'in yanından geçer — Eddington
-  1919 deneyi. Sapma Newton'un 2 katıdır (α = 4GM/c²b); simülasyonda ölçülen
-  16.6°, teorik 16.4° ile uyumludur. Yutulan ışınlar sayılır.
+  1919 deneyi. Zayıf alanda sapma Newton'un 2 katıdır (α = 4GM/c²b). Yol, kesin
+  Schwarzschild eğriliğiyle hesaplanır; ölçülen sapma kuramla %2 içinde uyuşur. Yutulan ışınlar sayılır.
 - **Zaman genişlemesi:** Panel her cismin saatini Dünya yüzeyine kıyaslar
   (dτ/dt = √(1 + 2Φ/c²)·√(1 − v²/c²); olay ufkunda saat durur): Güneş yüzeyi geri, dış gezegenler ileri;
   odaklanılan cismin saatinin Dünya'ya göre birikmiş farkı (ikiz saat) sayılır.
@@ -109,8 +109,17 @@ kullanılır. Kendi haritanızı kullanmak için `textures/<ad>.jpg` koyun
   için sıkıştırılmış/abartılmıştır (ör. Merkür devinimi, ışık bükülmesi);
   kütle oranları ise gerçektir. Bilgi kartı gerçek değerleri de gösterir.
 - Gezegenler ve eklenen cisimler N-cisim (hız-Verlet) entegrasyonuyla, aylar
-  ebeveyn gezegene göre Kepler hareketiyle, ışık null jeodezik yaklaşımıyla
-  (2× Newton sapması) hesaplanır.
+  ebeveyn gezegene göre Kepler hareketiyle (periyot gezegenin kütlesine bağlı),
+  ışık Schwarzschild jeodeziğinin kesin eğriliğiyle hesaplanır.
+- Sahne Güneş-merkezlidir ama Güneş çakılı değildir: gezegenlerin ve eklenen
+  yıldızların Güneş'i çekmesi, ivmeli çerçevenin dolaylı terimiyle katılır.
+  Sonuç, bağımsız bir eylemsiz çerçeve N-cisim çözümüyle test edilir.
+- Çarpışmalarda kütle ve momentum taşınır; Güneş'e düşen kütle Güneş'e katılır,
+  çarpışan kara delikler birleşir (kütlenin en çok ~%5'i dalga olarak ışınır).
+- Zaman hızı en çok 10 yıl/sn'dir; üstünde yörüngeler doğru çözülemez.
+- Bilinen basitleştirmeler: 1PN düzeltmesi yalnız Merkür'e uygulanır; bir ay
+  yıldıza çevrilse bile kendi gezegenini sarsmaz; çarpışma yarıçapları
+  büyütülmüş görsel yarıçaplardır.
 
 ## Performans ve güvenlik (v18)
 
